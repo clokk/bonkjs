@@ -158,6 +158,20 @@ game.onResize(({ cssWidth, cssHeight, resolution }) => {
 `'fit'` sets `autoDensity` off and manages the canvas's CSS `width`/`height` itself, so pointer mapping that
 normalizes through `canvas.getBoundingClientRect()` stays correct (the element box equals the rendered area).
 
+**Changing the design size at runtime** (v0.6.15+): `game.setDesignSize(width, height)` swaps the logical
+coordinate space on a live game — e.g. 1920×1080 ⇄ 1080×1920 when the window's aspect flips between
+landscape and portrait. Under `'fit'` the canvas re-fits immediately and `onResize` callbacks fire; under
+`'fixed'` the renderer is resized. bonkjs only changes the coordinate space — the game re-lays-out its own
+content. `game.designSize` reads the current value.
+
+```typescript
+window.addEventListener('resize', () => {
+  const portrait = innerHeight > innerWidth;
+  game.setDesignSize(portrait ? 1080 : 1920, portrait ? 1920 : 1080);
+  relayout(portrait); // yours
+});
+```
+
 ## Camera
 
 Camera operates directly on a PixiJS Container by setting `scale` and `position`:

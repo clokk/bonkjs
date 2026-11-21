@@ -116,9 +116,9 @@ export class Game {
 
     const canvas = app.canvas as HTMLCanvasElement;
 
+    this.designWidth = width;
+    this.designHeight = height;
     if (fit) {
-      this.designWidth = width;
-      this.designHeight = height;
       this.resizeTarget = config?.resizeTo ?? window;
       this.maxResolution = config?.maxResolution ?? Infinity;
       this.app = app;            // applyFit reads this.app.renderer
@@ -193,6 +193,26 @@ export class Game {
       const i = this.resizeCallbacks.indexOf(cb);
       if (i !== -1) this.resizeCallbacks.splice(i, 1);
     };
+  }
+
+  /** The current logical/design size (the coordinate space the stage draws in). */
+  get designSize(): { width: number; height: number } {
+    return { width: this.designWidth, height: this.designHeight };
+  }
+
+  /**
+   * Change the logical/design size at runtime — e.g. swap a 1920×1080 landscape layout for a 1080×1920
+   * portrait one when the window's aspect flips. Under `scaleMode: 'fit'` the canvas re-fits immediately
+   * (and {@link Game.onResize} callbacks fire); under `'fixed'` the renderer is simply resized.
+   * bonkjs only changes the coordinate space — the game re-lays-out its own content.
+   */
+  setDesignSize(width: number, height: number): void {
+    if (width === this.designWidth && height === this.designHeight) return;
+    this.designWidth = width;
+    this.designHeight = height;
+    if (!this.app) return;
+    if (this.scaleMode === 'fit') this.applyFit();
+    else this.app.renderer.resize(width, height);
   }
 
   /** Contain-fit the canvas into the resize target and render at the display's physical pixel density.
