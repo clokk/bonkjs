@@ -29,8 +29,9 @@ area (`useContentSize`) and fits it into the display's work area on-ratio at
 launch (0.6.8 — Windows display scaling at 125–150% otherwise leaves too little
 logical height and the OS clamps the frame off-ratio → gutters), then locks the
 aspect ratio during manual resize. Options: `webDir`, `width`/
-`height`, `backgroundColor`, `preload`, `scheme`, `smokeProbe`, `smokeDelayMs`
-— see `GameShellOptions` in `src/desktop/index.ts`.
+`height`, `backgroundColor`, `preload`, `scheme`, `smokeProbe`, `smokeDelayMs`,
+and (0.6.16) `store`, `steam`, `proxy` — see `GameShellOptions` in
+`src/desktop/index.ts` and the sections below.
 
 **2. Package scaffolding — `<game>/desktop/package.json`:**
 
@@ -219,6 +220,116 @@ new-window request so a second Electron window never spawns. Non-http(s)
 schemes are dropped. On a pre-0.6.10 shell, window.open falls back to
 Electron's default (a bare child window) — harmless but ugly; ship links
 anyway.
+
+### The page knows it is in the shell — `window.__bonkShell` (0.6.16)
+
+With `store` or `steam` set, the shell puts one object on the page BEFORE any
+of its scripts run (an inline script injected into `index.html` as it is
+served — still no preload, no IPC):
+
+```ts
+window.__bonkShell = {
+  desktop: true,
+  platform: 'darwin' | 'win32' | 'linux',
+  store: { [key: string]: string } | null,   // the save file's keys
+  steam: { on, appId, id?, name?, error? } | null,
+};
+```
+
+It is there synchronously, so a game's storage reads and its "am I on Steam"
+check need no await and no boot reordering. A page with a CSP that forbids
+inline scripts will block it: allow it, or leave `store`/`steam` off.
+Without either option nothing is injected and `index.html` is served
+untouched (existing games see no change).
+
+### Save file — `store` (0.6.16)
+
+```js
+createGameShell({ store: true });          // <userData>/save.json
+createGameShell({ store: { file } });      // or a path of your own
+```
+
+localStorage works in the shell, but it lands in Chromium's LevelDB: nothing a
+player can back up and nothing **Steam Auto-Cloud** can sync. `store` gives the
+game one plain file, `{ "v": 1, "keys": { "<key>": "<string>" } }`, owned by
+the main process:
+
+```
+window.__bonkShell.store        the keys, at load, synchronously
+PUT    /__shell/store/<key>     body = the string value
+DELETE /__shell/store/<key>
+GET    /__shell/store           → { v: 1, keys }
+```
+
+Game-side pattern: one storage module with `get/set/del`. In a browser it is
+localStorage. In the shell it reads the injected object, mutates its own copy
+on write, and fires the PUT without waiting (`keepalive: true`). Durability is
+the shell's: writes are debounced (200 ms), written to a temp file and renamed
+over the save, and flushed synchronously on quit. **A save that will not parse
+is never overwritten** — it is moved aside as `save.json.bad-<time>` and the
+game starts empty.
+
+Decide per key whether it belongs in the save: the player's progress does; a
+machine's graphics tier, resolution and volume do not (a PC and a Steam Deck
+share the cloud file). Keep those in localStorage. (Working example:
+griddie-golf's `src/store.ts`.)
+
+Point Steam Auto-Cloud at the file: one root per OS at the app's userData
+folder (named for `productName`), pattern `save.json`. (Not configured or
+verified yet — it needs a real app id. Take the root names from the Steamworks
+Auto-Cloud page when you do.)
+
+### Steam — `steam` (0.6.16)
+
+```js
+createGameShell({ steam: { appId: 480 } });   // 480 = Spacewar: development only, NEVER shipped
+```
+
+The binding is the **game's** dependency (`npm i steamworks.js` in the game's
+`desktop/`); the shell `require`s it from the app's root, so it is not a
+bonkjs dependency and a symlinked bonkjs still finds it. On launch the shell
+initialises the API and reports who is signed in:
+
+```
+window.__bonkShell.steam                          { on, appId, id, name } | { on: false, appId, error }
+GET  /__shell/steam                               the same, later
+POST /__shell/steam/ticket?identity=<service>     → { ticket: <hex>, appId, identity }
+```
+
+- **Steam not running, or the module missing, is not an error.** The game
+  boots with `steam.on === false`; treat Steam as an extra.
+- **`id` is a claim, not proof.** A server learns who the player is by
+  verifying the ticket (`ISteamUserAuth/AuthenticateUserTicket` with the app's
+  publisher key and the same `identity` string), never from `steam.id`.
+- `overlay` (default on) calls `electronEnableSteamOverlay()` on **Windows
+  only** — where it works, and what Steam Deck runs through Proton.
+- `enforce: true` relaunches through Steam when started outside it
+  (`SteamAPI_RestartAppIfNecessary`). Shipped Steam build only; leave it off
+  in development, where `steam_appid.txt` is not needed either (the app id is
+  passed to init).
+- Packaging: `asarUnpack` `node_modules/steamworks.js/**` (native addon).
+
+Verified 2026-12-02 (griddie-golf's shell, Electron 40.10.6, macOS arm64,
+steamworks.js 0.4.0): init on 480, SteamID + persona, a 234-byte ticket from
+GetAuthTicketForWebApi; with Steam closed, `steam off` and a normal boot. Not
+verified: Windows, the overlay, a packaged build, a ticket checked server-side.
+steamworks.js was last published 2024-08 — it is N-API, so Electron majors do
+not break it, but if it rots the alternative is steamworks-ffi-node (you
+supply the SDK's `redistributable_bin`), and only this module would change.
+
+### API proxy — `proxy` (0.6.16)
+
+```js
+createGameShell({ proxy: { '/api': 'https://your-server.example/api' } });
+```
+
+`app://bundle/api/x?y=1` is fetched by the MAIN process from
+`https://your-server.example/api/x?y=1` (method, content-type and body
+forwarded; longest prefix wins; a failure is a 502 with a JSON error). No
+CORS, no absolute URLs in the game: the same `fetch('/api/...')` works behind
+a vite dev proxy, a host rewrite, and the shell. Pick the target per build —
+e.g. `app.isPackaged ? live : 'http://127.0.0.1:<port>'` so a dev launch
+never writes to production.
 
 ---
 
@@ -427,9 +538,11 @@ wrapping makes a game slower than the tab.
 
 ## Steam integration notes
 
-- **steamworks.js** (napi-rs) is the maintained binding; Greenworks is
-  abandoned-tier. It wants `nodeIntegration` in the game window — decide the
-  preload-bridge vs direct posture once, early.
+- **steamworks.js** (napi-rs) is the binding; Greenworks is abandoned-tier.
+  Its README wants `nodeIntegration` in the game window — **the shell does not
+  do that** (decided 0.6.16): it runs the binding in the MAIN process and the
+  page reaches it over `/__shell/steam*`, so `contextIsolation` stays on. See
+  "Steam — `steam`" above.
 - **Steam Overlay**: works on Windows via `electronEnableSteamOverlay()`
   (`in-process-gpu`); a game that repaints every frame skips the classic
   static-frame freeze hack. **On macOS the overlay does not work in Electron,
