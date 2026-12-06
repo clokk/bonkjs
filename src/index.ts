@@ -14,7 +14,7 @@ export { Camera, type CameraConfig } from './Camera';
 export { Input, type InputMode } from './Input';
 export { Keys } from './Keys';
 export { TouchControls, type TouchControlsConfig, type TouchJoystickConfig, type TouchButtonConfig } from './TouchControls';
-export { GamepadControls, GamepadButtons, isAdoptableGamepad, type GamepadControlsConfig, type GamepadStickConfig, type GamepadButtonMapping } from './GamepadControls';
+export { GamepadControls, GamepadButtons, isAdoptableGamepad, readStandardGamepad, hatToDpad, type GamepadControlsConfig, type GamepadStickConfig, type GamepadButtonMapping, type GamepadLayout, type StandardGamepadState } from './GamepadControls';
 
 // Math
 export { vec2 } from './vec2';

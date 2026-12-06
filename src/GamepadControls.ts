@@ -87,7 +87,9 @@ const STANDARD_MIN_AXES = 4;
  * always qualify. With `acceptNonStandard`, a pad reporting any other mapping
  * qualifies too when it has the standard button/axis shape — Chromium's generic
  * fallback mapping already orders buttons/axes in standard positions, so reading
- * it as standard is correct for every controller-shaped device. Pure: safe to
+ * it as standard is correct for every controller-shaped device. One known shape
+ * that is NOT in standard order also qualifies: an unmapped Xbox Bluetooth report
+ * (15 buttons, 10 axes), which `readStandardGamepad` re-orders. Pure: safe to
  * unit-test without a DOM.
  */
 export function isAdoptableGamepad(
@@ -97,7 +99,103 @@ export function isAdoptableGamepad(
   if (!gp || !gp.connected) return false;
   if (gp.mapping === 'standard') return true;
   if (!acceptNonStandard) return false;
+  if (isXboxHidShape(gp)) return true;
   return gp.buttons.length >= STANDARD_MIN_BUTTONS && gp.axes.length >= STANDARD_MIN_AXES;
+}
+
+// ==================== Reading a pad in standard order ====================
+
+/** How a pad's raw buttons/axes were turned into standard order. */
+export type GamepadLayout = 'standard' | 'xbox-hid';
+
+/** A pad's state in standard-mapping order (`GamepadButtons` indices; axes = LX, LY, RX, RY). */
+export interface StandardGamepadState {
+  layout: GamepadLayout;
+  buttons: { pressed: boolean; value: number }[];
+  axes: [number, number, number, number];
+}
+
+/**
+ * Where the standard places are in an Xbox pad's raw Bluetooth HID report — what a
+ * browser hands over (`mapping: ''`, 15 buttons, 10 axes) for an Xbox controller newer
+ * than its device list, e.g. the 045e:0b4e pad that shipped after Chromium's table was
+ * written. Same indices Chromium's own Xbox-Bluetooth mapper uses for the pads it knows:
+ * face buttons with gaps, the right stick on axes 2/5, triggers as axes 3/4 resting at
+ * -1, and the d-pad as a hat switch on axis 9.
+ */
+const XBOX_HID = {
+  A: 0, B: 1, X: 3, Y: 4, LB: 6, RB: 7, Back: 10, Start: 11, Home: 12, LS: 13, RS: 14,
+  LX: 0, LY: 1, RX: 2, RY: 5, LT: 3, RT: 4, Hat: 9,
+} as const;
+const XBOX_HID_BUTTONS = 15;
+const XBOX_HID_MIN_AXES = 10;
+/** Chromium reports an analog button `pressed` past roughly this much travel. */
+const TRIGGER_PRESSED = 0.12;
+
+function isXboxHidShape(gp: Gamepad): boolean {
+  return gp.mapping !== 'standard'
+    && gp.buttons.length === XBOX_HID_BUTTONS
+    && gp.axes.length >= XBOX_HID_MIN_AXES
+    && /045e|xbox/i.test(gp.id);
+}
+
+/**
+ * Decode a hat-switch axis into [up, right, down, left]. A hat is one axis: eight
+ * positions clockwise from up at -1 in steps of 2/7. Anything outside [-1, 1] is the
+ * neutral position (9/7 by convention; some pads report garbage like 1227133568).
+ */
+export function hatToDpad(value: number): [boolean, boolean, boolean, boolean] {
+  if (!(value >= -1.01 && value <= 1.01)) return [false, false, false, false];
+  const n = Math.round((value + 1) * 3.5) % 8;
+  return [n === 7 || n === 0 || n === 1, n >= 1 && n <= 3, n >= 3 && n <= 5, n >= 5 && n <= 7];
+}
+
+/**
+ * Read a pad into standard order, whatever the browser called its mapping. Returns
+ * null for a pad `isAdoptableGamepad` would refuse. Standard pads (and standard-SHAPED
+ * unmapped ones) pass through as they are; an unmapped Xbox Bluetooth report is
+ * re-ordered via `XBOX_HID`. Pure: safe to unit-test without a DOM, and usable by games
+ * that poll the Gamepad API themselves instead of going through GamepadControls.
+ */
+export function readStandardGamepad(
+  gp: Gamepad | null | undefined,
+  acceptNonStandard = true,
+): StandardGamepadState | null {
+  if (!isAdoptableGamepad(gp, acceptNonStandard)) return null;
+  if (!isXboxHidShape(gp)) {
+    return {
+      layout: 'standard',
+      buttons: gp.buttons.map((b) => ({ pressed: b.pressed, value: b.value })),
+      axes: [gp.axes[0] ?? 0, gp.axes[1] ?? 0, gp.axes[2] ?? 0, gp.axes[3] ?? 0],
+    };
+  }
+  const H = XBOX_HID;
+  const raw = (i: number) => ({ pressed: gp.buttons[i].pressed, value: gp.buttons[i].value });
+  const digital = (on: boolean) => ({ pressed: on, value: on ? 1 : 0 });
+  const trigger = (axis: number) => {
+    const value = Math.min(1, Math.max(0, (axis + 1) / 2));
+    return { pressed: value > TRIGGER_PRESSED, value };
+  };
+  const [up, right, down, left] = hatToDpad(gp.axes[H.Hat]);
+  const buttons: StandardGamepadState['buttons'] = [];
+  buttons[GamepadButtons.A] = raw(H.A);
+  buttons[GamepadButtons.B] = raw(H.B);
+  buttons[GamepadButtons.X] = raw(H.X);
+  buttons[GamepadButtons.Y] = raw(H.Y);
+  buttons[GamepadButtons.LB] = raw(H.LB);
+  buttons[GamepadButtons.RB] = raw(H.RB);
+  buttons[GamepadButtons.LT] = trigger(gp.axes[H.LT]);
+  buttons[GamepadButtons.RT] = trigger(gp.axes[H.RT]);
+  buttons[GamepadButtons.Back] = raw(H.Back);
+  buttons[GamepadButtons.Start] = raw(H.Start);
+  buttons[GamepadButtons.LS] = raw(H.LS);
+  buttons[GamepadButtons.RS] = raw(H.RS);
+  buttons[GamepadButtons.DpadUp] = digital(up);
+  buttons[GamepadButtons.DpadDown] = digital(down);
+  buttons[GamepadButtons.DpadLeft] = digital(left);
+  buttons[GamepadButtons.DpadRight] = digital(right);
+  buttons[GamepadButtons.Home] = raw(H.Home);
+  return { layout: 'xbox-hid', buttons, axes: [gp.axes[H.LX], gp.axes[H.LY], gp.axes[H.RX], gp.axes[H.RY]] };
 }
 
 // ==================== GamepadControls Class ====================
@@ -254,33 +352,38 @@ export class GamepadControls {
       return;
     }
 
+    // Everything below reads the pad in standard order (an unmapped pad is re-ordered here).
+    const state = readStandardGamepad(gamepad, this.config.acceptNonStandardMapping);
+    if (!state) return;
+    const [lx, ly, rx, ry] = state.axes;
+
     let hadInput = false;
 
     // Cache raw analog values (always, regardless of digital config).
     // Does NOT contribute to hadInput — prevents idle stick drift from triggering mode switch.
-    this._leftStickValue = this.applyRadialDeadzone(gamepad.axes[0], gamepad.axes[1], this._leftStickDeadzone);
-    this._rightStickValue = this.applyRadialDeadzone(gamepad.axes[2], gamepad.axes[3], this._rightStickDeadzone);
+    this._leftStickValue = this.applyRadialDeadzone(lx, ly, this._leftStickDeadzone);
+    this._rightStickValue = this.applyRadialDeadzone(rx, ry, this._rightStickDeadzone);
 
     // Left stick — digital key injection
     if (this.leftStickConfig) {
-      const result = this.pollStick(gamepad.axes[0], gamepad.axes[1], this.leftStickConfig, this.activeStickKeys, 'stick');
+      const result = this.pollStick(lx, ly, this.leftStickConfig, this.activeStickKeys, 'stick');
       if (result) hadInput = true;
     }
 
     // Right stick — digital key injection
     if (this.rightStickConfig) {
-      const result = this.pollStick(gamepad.axes[2], gamepad.axes[3], this.rightStickConfig, this.activeRightStickKeys, 'rightStick');
+      const result = this.pollStick(rx, ry, this.rightStickConfig, this.activeRightStickKeys, 'rightStick');
       if (result) hadInput = true;
     }
 
     // D-pad
     if (this.dpadKeys) {
-      const result = this.pollDpad(gamepad.buttons, this.dpadKeys);
+      const result = this.pollDpad(state.buttons, this.dpadKeys);
       if (result) hadInput = true;
     }
 
     // Buttons
-    const buttonResult = this.pollButtons(gamepad.buttons);
+    const buttonResult = this.pollButtons(state.buttons);
     if (buttonResult) hadInput = true;
 
     // Switch input mode on any gamepad input
@@ -351,7 +454,7 @@ export class GamepadControls {
   // ==================== D-pad Polling ====================
 
   private pollDpad(
-    buttons: readonly GamepadButton[],
+    buttons: readonly { pressed: boolean }[],
     dpadKeys: { up?: string; down?: string; left?: string; right?: string },
   ): boolean {
     const newKeys = new Set<string>();
@@ -383,7 +486,7 @@ export class GamepadControls {
 
   // ==================== Button Polling ====================
 
-  private pollButtons(buttons: readonly GamepadButton[]): boolean {
+  private pollButtons(buttons: readonly { pressed: boolean }[]): boolean {
     let hadInput = false;
 
     // Edge state is per BUTTON, but one button may map to several keys. Snapshot
@@ -479,7 +582,8 @@ export class GamepadControls {
 
   /** Log line for a pad — surfaces a non-standard mapping so field reports say why it worked. */
   private describe(gp: Gamepad): string {
-    const mapping = gp.mapping === 'standard' ? '' : ` · mapping '${gp.mapping}' read as standard`;
+    const layout = readStandardGamepad(gp, true)?.layout ?? 'standard';
+    const mapping = gp.mapping === 'standard' ? '' : ` · mapping '${gp.mapping}' read as ${layout}`;
     return `${gp.id} (slot ${gp.index}${mapping})`;
   }
 
@@ -552,7 +656,7 @@ export class GamepadControls {
   isPressed(button: number): boolean {
     if (this._currentIndex === null) return false;
     const gp = navigator.getGamepads()[this._currentIndex];
-    return gp?.buttons[button]?.pressed ?? false;
+    return readStandardGamepad(gp, this.config.acceptNonStandardMapping)?.buttons[button]?.pressed ?? false;
   }
 
   // ==================== Visibility ====================

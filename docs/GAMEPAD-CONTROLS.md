@@ -33,6 +33,8 @@ Each frame, `update()` calls `navigator.getGamepads()`, reads button/axis state,
 
 Gamepads with `mapping === 'standard'` are accepted (Xbox, PlayStation, Switch Pro, and most modern controllers). Pads the browser reports with any other mapping are **also** adopted by default when they have the standard shape (≥16 buttons, ≥4 axes) — Chromium's generic fallback already orders those in standard positions, which is what unrecognized built-in handheld controllers (AYN Thor / Odin, Retroid) and some Bluetooth pads present as. Set `acceptNonStandardMapping: false` for strict standard-only adoption.
 
+One unmapped shape is **not** in standard order and is re-ordered before anything reads it: an Xbox controller newer than the browser's device list (first seen: `045e:0b4e`, 2026-12) arrives as its raw Bluetooth report — `mapping: ''`, **15 buttons, 10 axes**, face buttons with gaps, the right stick on axes 2/5, triggers as axes 3/4 resting at -1, and the d-pad as a hat switch on axis 9. `readStandardGamepad(gp)` returns any adoptable pad's state in standard order (`{ layout, buttons, axes: [lx, ly, rx, ry] }`); `GamepadControls` reads through it, and a game that polls the Gamepad API itself should too. A new unmapped shape is a new branch there, with a test made from that pad's own numbers.
+
 ## GamepadButtons Constants
 
 | Constant | Index | Typical Label |
@@ -66,7 +68,7 @@ Gamepads with `mapping === 'standard'` are accepted (Xbox, PlayStation, Switch P
 | `buttons` | `GamepadButtonMapping[]` | `[]` | Button-to-key mappings |
 | `dpad` | `{ up?, down?, left?, right? } \| false` | same as leftStick | D-pad key mappings |
 | `gamepadIndex` | `number` | `0` | Preferred gamepad slot. Acts as a hint: the configured slot wins if present, but any adoptable gamepad at any slot is adopted when this slot is empty. Handles bluetooth controllers landing at non-zero slots. |
-| `acceptNonStandardMapping` | `boolean` | `true` | Adopt pads reporting a non-`'standard'` mapping when they have the standard button/axis shape (≥16 buttons, ≥4 axes). `false` = strict standard-only (e.g. a flight stick / wheel shares the machine). |
+| `acceptNonStandardMapping` | `boolean` | `true` | Adopt pads reporting a non-`'standard'` mapping when they have the standard button/axis shape (≥16 buttons, ≥4 axes) or are an unmapped Xbox Bluetooth report (15 buttons, 10 axes; re-ordered). `false` = strict standard-only (e.g. a flight stick / wheel shares the machine). |
 | `autoSwitchMode` | `boolean` | `true` | Auto-switch `Input.inputMode` on gamepad input |
 
 ### `GamepadStickConfig`
@@ -183,7 +185,7 @@ Deadzone and eightWay settings carry over from the previous config when not spec
 
 ## Connection Detection
 
-Listens for `gamepadconnected`/`gamepaddisconnected` events and checks initial state on construction. Accepts `mapping === 'standard'` pads, plus standard-shaped non-standard pads unless `acceptNonStandardMapping: false`. The connect log line names the mapping when a non-standard pad is read as standard. The predicate is exported as `isAdoptableGamepad(gp, acceptNonStandard)` for diagnostics.
+Listens for `gamepadconnected`/`gamepaddisconnected` events and checks initial state on construction. Accepts `mapping === 'standard'` pads, plus standard-shaped non-standard pads unless `acceptNonStandardMapping: false`. The connect log line names the mapping when a non-standard pad is adopted, and how it was read (`standard` or `xbox-hid`). The predicate is exported as `isAdoptableGamepad(gp, acceptNonStandard)`, and the reader as `readStandardGamepad(gp, acceptNonStandard)`, for diagnostics and for games with their own polling.
 
 ```typescript
 gamepad.connected  // true if an adoptable gamepad is connected
