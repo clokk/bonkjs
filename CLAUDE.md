@@ -28,6 +28,19 @@ bonkjs/
 └── docs/
 ```
 
+## bonkjs/three (the 3D side, `src/three/`)
+
+Its own entry; no PixiJS in it (`three` is an optional peer). `Loop.ts` is the clock both sides share: `Game` (Pixi) and `Game3D` (three) extend it.
+
+- `Game3D` canvas, WebGL2 renderer, resize, and a resolution that steps down by itself when frames run long, and comes back up when that bought nothing (`Density`)
+- `ToyMaterial` + `Atmosphere` one lighting model for a whole game: two-step light, coloured shadow, gloss, haze, night, and the peephole that cuts away what hides the player. `albedo` takes GLSL. `inkMaterial` is the outline hull
+- `Sculpt` clay: smooth-blended balls, limbs, eggs, boxes, baked to ONE skinned mesh with painted colour and baked occlusion (~0.5 s for 60k triangles)
+- `Rig`, `Chain`, `playKeys` bones that rest untwisted, two-bone reach, things that follow, key poses
+- `Pipeline` HDR: MSAA scene, half-size occlusion, an effects scene that reads depth, bloom, shafts, grade
+- `Puffs` GPU particles (smoke, spark, ember, ring, star, drop, scrap); `Debris` lumps with weight that heap; `ChaseCamera`, `PointerLook`
+
+Yaw 0 faces +z everywhere; forward is (sin yaw, cos yaw). three flips normals on BackSide materials (the ink hull negates them back).
+
 ## Conventions
 
 ### Naming

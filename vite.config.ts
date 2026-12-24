@@ -29,13 +29,14 @@ export default defineConfig(({ command }) => {
         entry: {
           bonkjs: path.resolve(__dirname, 'src/index.ts'),
           desktop: path.resolve(__dirname, 'src/desktop/index.ts'),
+          three: path.resolve(__dirname, 'src/three/index.ts'),
         },
         formats: ['es'],
         fileName: (_format, entryName) => `${entryName}.js`,
       },
       rollupOptions: {
         // electron is runtime-provided by the game's Electron install (desktop entry only)
-        external: ['pixi.js', 'electron', /^node:/],
+        external: ['pixi.js', 'electron', 'three', /^three\//, /^node:/],
       },
       target: 'ES2022',
       sourcemap: true,

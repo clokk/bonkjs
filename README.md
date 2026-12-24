@@ -101,6 +101,20 @@ game.onLateUpdate(() => {
 });
 ```
 
+## 3D: `bonkjs/three`
+
+The same loop with a three.js stage, for games made entirely of code: no models, no textures.
+
+```ts
+import { Game3D, Atmosphere, Sculpt, Rig, ToyMaterial, ChaseCamera, Pipeline } from 'bonkjs/three';
+
+const game = new Game3D().init({ fov: 55 });
+const pipe = new Pipeline(game.renderer, game.scene, game.camera, 2);
+game.render = () => pipe.render(Time.deltaTime);
+```
+
+`npm install three` alongside it (0.180 or later). The 2D entry never loads it.
+
 ## Camera
 
 Operates directly on a PixiJS Container. Call `camera.update()` in `onLateUpdate`.
