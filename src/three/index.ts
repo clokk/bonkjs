@@ -21,3 +21,6 @@ export { Rig, Chain, ease, clamp01, playKeys, type BoneSpec, type Pose, type Key
 export { Debris, type DebrisOptions } from './Debris';
 export { Puffs, type Puff, type PuffKind } from './Puffs';
 export { Density } from './Density';
+export { GpuTimer } from './GpuTimer';
+export { Sight } from './Sight';
+export { Lod, type Cut, type Cuts } from './Lod';

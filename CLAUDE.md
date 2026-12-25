@@ -37,6 +37,9 @@ Its own entry; no PixiJS in it (`three` is an optional peer). `Loop.ts` is the c
 - `Sculpt` clay: smooth-blended balls, limbs, eggs, boxes, baked to ONE skinned mesh with painted colour and baked occlusion (~0.5 s for 60k triangles)
 - `Rig`, `Chain`, `playKeys` bones that rest untwisted, two-bone reach, things that follow, key poses
 - `Pipeline` HDR: MSAA scene, half-size occlusion, an effects scene that reads depth, bloom, shafts, grade
+- `GpuTimer` what the card spends on each part of a frame (`pipe.timer = new GpuTimer(gl)`); on tile-based cards the parts overlap
+- `Lod` coarser cuts of a mesh kept in its own index (`await Lod.ready`, `cut`, `wear`): for far off, and for its shadow. Whoever reads a cut mesh's whole index gets the cuts too
+- `Sight` what the camera can see, with slack and a `version`, for culling many things by hand
 - `Puffs` GPU particles (smoke, spark, ember, ring, star, drop, scrap); `Debris` lumps with weight that heap; `ChaseCamera`, `PointerLook`
 
 Yaw 0 faces +z everywhere; forward is (sin yaw, cos yaw). three flips normals on BackSide materials (the ink hull negates them back).

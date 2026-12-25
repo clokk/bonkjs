@@ -13,6 +13,22 @@ import * as THREE from 'three';
 
 type U<T> = { value: T };
 
+/**
+ * THE GRAIN: `hash12` of every whole number pair from 0 to 255, worked out once. `vnoise` reads it with one look where it
+ * used to work out four hashes for every octave of every pixel, and gets the same numbers.
+ */
+let grain: THREE.DataTexture | null = null;
+function grainSheet(): THREE.DataTexture {
+  if (grain) return grain;
+  const N = 256, d = new Uint16Array(N * N), fr = (v: number): number => v - Math.floor(v);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let a = fr(x * 0.1031), b = fr(y * 0.1031), c = a; const k = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += k; b += k; c += k;
+    d[y * N + x] = THREE.DataUtils.toHalfFloat(fr((a + b) * c));
+  }
+  grain = new THREE.DataTexture(d, N, N, THREE.RedFormat, THREE.HalfFloatType, THREE.UVMapping, THREE.RepeatWrapping, THREE.RepeatWrapping, THREE.LinearFilter, THREE.LinearFilter);
+  grain.needsUpdate = true; return grain;
+}
+
 export class Atmosphere {
   readonly u = {
     aSunDir: { value: new THREE.Vector3(-0.5, 0.7, 0.5).normalize() } as U<THREE.Vector3>,
@@ -31,6 +47,7 @@ export class Atmosphere {
     aPeep: { value: new THREE.Vector4(0, 0, 0, 0) } as U<THREE.Vector4>,
     /** 0 by day, 1 at night: windows, lamps and signs read it */
     aNight: { value: 0 } as U<number>,
+    aGrain: { value: grainSheet() } as U<THREE.Texture>,
   };
   set(v: Partial<{ sunDir: THREE.Vector3; sun: THREE.Color; sky: THREE.Color; ground: THREE.Color; edge: THREE.Color; haze: THREE.Color; hazeSun: THREE.Color; night: number }>): this {
     if (v.sunDir) this.u.aSunDir.value.copy(v.sunDir).normalize();
@@ -50,6 +67,7 @@ export const ATMOS_PARS = /* glsl */ `
 uniform vec3 aSunDir, aSun, aSky, aGround, aEdge, aHaze, aHazeSun;
 uniform vec4 aHazeK, aPeep;
 uniform float aTime, aNight;
+uniform sampler2D aGrain;
 vec3 toyHaze(vec3 col, vec3 wpos) {
   vec3 ray = wpos - cameraPosition;
   float d = length(ray);
@@ -68,7 +86,7 @@ float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yz
 float hash13(vec3 p3) { p3 = fract(p3 * .1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
+  return textureLod(aGrain, (i + f + 0.5) / 256.0, 0.0).x;
 }
 float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
 `;

@@ -80,7 +80,8 @@ void main() {
   float kind = vK.x, seed = vK.y, a = vK.z; vec3 col = vC.rgb; float r = length(vQ);
   if (kind < 0.5) {
     // smoke: a ball made of balls, eaten from its edges
-    if (r > 1.0) discard;
+    if (r > 1.0 || gap < -vSize * 1.2) discard;          // off the ball, or all of it behind something
+    if (0.94 - r - a * a * 0.62 < -0.12) discard;         // eaten already, whatever the noise says
     float ca = cos(vK.w), sa = sin(vK.w); vec2 q = mat2(ca, sa, -sa, ca) * vQ;
     float n = fbm(q * 1.9 + seed * 71.0 + a * 0.5);
     float edge = 0.94 - r - n * 0.42 - a * a * 0.62;

@@ -6,6 +6,7 @@
  * Quality is a number, 0 to 2: phones get no occlusion and half-size effects, and nothing else in a game must know.
  */
 import * as THREE from 'three';
+import type { GpuTimer } from './GpuTimer';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 const VS = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -32,6 +33,8 @@ export class Pipeline {
   };
   readonly sunDir = new THREE.Vector3(0, 1, 0);
   readonly sunCol = new THREE.Color(1, 0.8, 0.5);
+  /** set one and every part of the frame is timed: shadows, scene, occlusion, effects, bloom, last */
+  timer: GpuTimer | null = null;
   private ripples: Ripple[] = [];
   private rtScene!: THREE.WebGLRenderTarget; private rtAO!: THREE.WebGLRenderTarget; private rtAO2!: THREE.WebGLRenderTarget;
   private rtFx!: THREE.WebGLRenderTarget; private rtMix!: THREE.WebGLRenderTarget;
@@ -188,11 +191,15 @@ void main() {
     if (!this.w) { const s = r.getDrawingBufferSize(new THREE.Vector2()); this.resize(s.x, s.y); }
     this.depth.uNearFar.value.set(cam.near, cam.far);
     r.autoClear = true;
+    const T = this.timer, sm = r.shadowMap, cast = sm.render;
+    if (T) { T.mark('scene'); sm.render = (...a) => { T.mark('shadows'); cast.apply(sm, a); T.mark('scene'); }; }
     r.setRenderTarget(this.rtScene); r.render(this.scene, cam);
+    if (T) sm.render = cast;
     const shadows = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
 
     const useAO = this.quality > 0 && g.ao > 0;
     if (useAO) {
+      T?.mark('occlusion');
       const tan = Math.tan((cam.fov * Math.PI) / 360);
       (this.mAO.uniforms.uTan.value as THREE.Vector2).set(tan * cam.aspect, tan);
       (this.mAO.uniforms.uTexel.value as THREE.Vector2).set(1 / this.w, 1 / this.h);
@@ -202,11 +209,13 @@ void main() {
       this.mAOBlur.uniforms.tAO.value = this.rtAO2.texture; (this.mAOBlur.uniforms.uStep.value as THREE.Vector2).set(0, 1 / this.rtAO.height);
       this.pass(this.mAOBlur, this.rtAO);
     }
+    T?.mark('effects');
     const bg = this.fx.background; this.fx.background = null;
     const cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha();
     r.setClearColor(0x000000, 0);
     r.setRenderTarget(this.rtFx); r.clear(); r.autoClear = false; r.render(this.fx, cam); r.autoClear = true;
     this.fx.background = bg;
+    T?.mark('bloom');
     const m = this.mMix.uniforms;
     m.tScene.value = this.rtScene.texture; m.tAO.value = this.rtAO.texture; m.tFx.value = this.rtFx.texture; m.uAO.value = useAO ? g.ao : 0;
     this.pass(this.mMix, this.rtMix);
@@ -239,7 +248,7 @@ void main() {
       if (this.v.z > 1) { rk[i].set(1, 0); continue; }
       rip[i].set(this.v.x * 0.5 + 0.5, this.v.y * 0.5 + 0.5, q.size * (1 - (1 - t) ** 2), 0); rk[i].set(0.03 + 0.09 * t, q.force * (1 - t) * Math.min(1, t * 8));
     }
-    this.pass(this.mFinal, null);
+    T?.mark('last'); this.pass(this.mFinal, null); T?.end();
     r.shadowMap.autoUpdate = shadows; r.setClearColor(cc, ca); r.autoClear = auto;
   }
   private rtSoft: THREE.WebGLRenderTarget | null = null;
