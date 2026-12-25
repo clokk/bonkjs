@@ -51,13 +51,14 @@ uniform sampler2D tDepth; uniform vec2 uNearFar;
 float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).x; return uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x)); }`;
     this.mAO = mat(/* glsl */ `
 varying vec2 vUv; uniform vec2 uTexel, uTan; uniform float uRadius; ${lin}
-vec3 at(vec2 uv) { float z = viewZ(uv); return vec3((uv * 2.0 - 1.0) * uTan * z, -z); }
+// (the depth is read whole pixels at a time: the place is taken to be the middle of the one that was read, or open ground is striped)
+vec3 at(vec2 uv) { uv = (floor(uv / uTexel) + 0.5) * uTexel; float z = viewZ(uv); return vec3((uv * 2.0 - 1.0) * uTan * z, -z); }
 void main() {
-  float z = viewZ(vUv);
+  vec2 c = vUv + uTexel * 0.25; float z = viewZ(c);
   if (z > 160.0) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
-  vec3 p = at(vUv);
-  vec3 r = at(vUv + vec2(uTexel.x, 0.0)) - p, l = p - at(vUv - vec2(uTexel.x, 0.0));
-  vec3 u = at(vUv + vec2(0.0, uTexel.y)) - p, d = p - at(vUv - vec2(0.0, uTexel.y));
+  vec3 p = at(c);
+  vec3 r = at(c + vec2(uTexel.x, 0.0)) - p, l = p - at(c - vec2(uTexel.x, 0.0));
+  vec3 u = at(c + vec2(0.0, uTexel.y)) - p, d = p - at(c - vec2(0.0, uTexel.y));
   vec3 dx = abs(r.z) < abs(l.z) ? r : l, dy = abs(u.z) < abs(d.z) ? u : d;
   vec3 n = normalize(cross(dx, dy));
   float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -67,7 +68,7 @@ void main() {
   for (int i = 0; i < N; i++) {
     float a = (float(i) + ign) * 2.39996, s = sqrt((float(i) + 0.5) / float(N));
     vec2 o = vec2(cos(a), sin(a)) * s * rad / uTan * 0.5;
-    vec3 q = at(vUv + o) - p;
+    vec3 q = at(c + o) - p;
     float len = length(q);
     float fall = max(0.0, 1.0 - len / (uRadius * 1.6));
     occ += max(0.0, dot(q / max(len, 1e-3), n) - 0.12) * fall;

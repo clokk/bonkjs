@@ -24,3 +24,4 @@ export { Density } from './Density';
 export { GpuTimer } from './GpuTimer';
 export { Sight } from './Sight';
 export { Lod, type Cut, type Cuts } from './Lod';
+export { Relief, RELIEF_N, heightAt } from './Relief';

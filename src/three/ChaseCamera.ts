@@ -30,6 +30,8 @@ export class ChaseCamera {
   shakeAmount = 0.35;
   /** the lowest the eye may go at a place */
   floor: (x: number, z: number) => number = () => 0.6;
+  /** how far it will climb to see over a bank behind the one it follows */
+  over = 8; private climb = 0; private fresh = true;
 
   constructor(readonly camera: THREE.PerspectiveCamera, c: ChaseConfig = {}) {
     this.distance = c.distance ?? 14; this.height = c.height ?? 5; this.shoulder = c.shoulder ?? 1.5; this.fov = c.fov ?? 55;
@@ -47,7 +49,7 @@ export class ChaseCamera {
   zoomPunch(deg: number): void { this.punch = Math.max(this.punch, deg); }
   /** a lens held wider (or, below zero, tighter) while something goes on */
   widen(deg: number): void { this.fovWant = deg; }
-  snap(): void { this.started = false; }
+  snap(): void { this.started = false; this.fresh = true; }
 
   update(target: THREE.Vector3, dt: number): void {
     this.t += dt;
@@ -66,6 +68,10 @@ export class ChaseCamera {
     this.focus.set(this.at.x + rx * this.shoulder * s, this.at.y + this.height * s, this.at.z + rz * this.shoulder * s);
     const cam = this.camera, d = this.distance * s;
     cam.position.set(this.focus.x - fx * cp * d, this.focus.y + sp * d, this.focus.z - fz * cp * d);
+    // a bank between the eye and the one it follows: the eye goes up, unhurried, until it sees over (no higher than `over`)
+    let up = 0;
+    for (const u of [0.35, 0.55, 0.8]) { const x = this.focus.x + (cam.position.x - this.focus.x) * u, z = this.focus.z + (cam.position.z - this.focus.z) * u; up = Math.max(up, this.focus.y + (this.floor(x, z) - this.focus.y) / u - cam.position.y); }
+    this.climb = this.fresh ? Math.min(up, this.over * s) : damp(this.climb, Math.min(up, this.over * s), 3, dt); this.fresh = false; cam.position.y += this.climb;
     const lo = this.floor(cam.position.x, cam.position.z);
     if (cam.position.y < lo) cam.position.y = lo;
     const q = this.trauma * this.trauma * this.shakeAmount * s;

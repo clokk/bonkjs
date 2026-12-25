@@ -20,8 +20,10 @@ export class Sight {
     const L = this.lens, wide = (this.turn * 180) / Math.PI; L.fov = Math.min(170, cam.fov + wide * 2.6 + 1); L.aspect = cam.aspect; L.near = cam.near; L.far = cam.far; L.updateProjectionMatrix();
     this.f.setFromProjectionMatrix(this.m.multiplyMatrices(L.projectionMatrix, cam.matrixWorldInverse)); return true;
   }
+  /** how high the ground is there (a game that lifts its world as it draws it: Relief) */
+  rise: (x: number, z: number) => number = () => 0;
   /** any of a ball of radius `r` there? Let `r` take in its shadow, if that matters */
-  sees(x: number, y: number, z: number, r: number): boolean { this.s.center.set(x, y, z); this.s.radius = r + this.slack; return this.f.intersectsSphere(this.s); }
+  sees(x: number, y: number, z: number, r: number): boolean { this.s.center.set(x, y + this.rise(x, z), z); this.s.radius = r + this.slack; return this.f.intersectsSphere(this.s); }
   /** how far off, along the ground */
   dist(x: number, z: number): number { return Math.hypot(x - this.at.x, z - this.at.z); }
 }

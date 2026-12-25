@@ -63,6 +63,19 @@ export class Atmosphere {
 }
 
 /** GLSL: the declarations, and `toyHaze`, for any other shader that wants to stand in the same air */
+/** cuts the peephole at `vP`, where a point is seen (GLSL, for a material with `defines.PEEP`) */
+const PEEPHOLE = /* glsl */ `#ifdef PEEP
+    // a hole is cut in whatever stands between the eye and the one who must be seen
+    if (aPeep.w > 0.0) {
+      vec3 ax = aPeep.xyz - cameraPosition; float L = length(ax); ax /= L;
+      float t = dot(vP - cameraPosition, ax);
+      if (t < L - aPeep.w * 0.6) {
+        float r = length(vP - cameraPosition - ax * t) / (aPeep.w * (0.35 + 0.65 * t / L));
+        if (smoothstep(0.62, 1.0, r) * 1.02 < bayer4(gl_FragCoord.xy)) discard;
+      }
+    }
+  #endif
+`;
 export const ATMOS_PARS = /* glsl */ `
 uniform vec3 aSunDir, aSun, aSky, aGround, aEdge, aHaze, aHazeSun;
 uniform vec4 aHazeK, aPeep;
@@ -95,7 +108,7 @@ const VERT = /* glsl */ `
 #include <common>
 #include <skinning_pars_vertex>
 #include <shadowmap_pars_vertex>
-varying vec3 vCol; varying vec4 vSurf; varying vec3 vN; varying vec3 vW; varying vec3 vL;
+varying vec3 vCol; varying vec4 vSurf; varying vec3 vN; varying vec3 vW; varying vec3 vL; varying float vLift;
 #ifdef HAS_COLOR
 attribute vec3 color;
 #endif
@@ -137,6 +150,16 @@ void main() {
   worldPosition = modelMatrix * worldPosition;
   vW = worldPosition.xyz;
   vN = transformNormalByInverseViewMatrix( transformedNormal, viewMatrix );
+  vLift = 0.0;
+  // on ground that is not flat (Relief.ts) vW is still the place as the rules know it: what is painted on a thing does not slide as it is lifted
+  #if defined( RELIEF ) && ! defined( LEVEL )
+    #ifdef USE_SKINNING
+      vLift = reliefBody(vW); worldPosition.y += vLift;
+    #else
+    vLift = reliefAt(worldPosition.xz); worldPosition.y += vLift;
+    { vec2 sl = reliefSlope(vW.xz); vN = vec3(vN.x - sl.x * vN.y, vN.y, vN.z - sl.y * vN.y); }
+    #endif
+  #endif
   #include <shadowmap_vertex>
 }`;
 
@@ -146,7 +169,7 @@ const FRAG = /* glsl */ `
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
-varying vec3 vCol; varying vec4 vSurf; varying vec3 vN; varying vec3 vW; varying vec3 vL;
+varying vec3 vCol; varying vec4 vSurf; varying vec3 vN; varying vec3 vW; varying vec3 vL; varying float vLift;
 #ifdef USE_UV2D
 varying vec2 vUv2;
 #endif
@@ -154,22 +177,12 @@ uniform float uFlash; uniform vec3 uFlashCol; uniform float uOpacity; uniform fl
 ${ATMOS_PARS}
 //FRAG_PARS
 void main() {
-  #ifdef PEEP
-    // a hole is cut in whatever stands between the eye and the one who must be seen
-    if (aPeep.w > 0.0) {
-      vec3 ax = aPeep.xyz - cameraPosition; float L = length(ax); ax /= L;
-      float t = dot(vW - cameraPosition, ax);
-      if (t < L - aPeep.w * 0.6) {
-        float r = length(vW - cameraPosition - ax * t) / (aPeep.w * (0.35 + 0.65 * t / L));
-        if (smoothstep(0.62, 1.0, r) * 1.02 < bayer4(gl_FragCoord.xy)) discard;
-      }
-    }
-  #endif
-  if (uFade < 1.0 && uFade < bayer4(gl_FragCoord.xy)) discard;
+  vec3 vP = vec3(vW.x, vW.y + vLift, vW.z);   // where it is seen
+  ${PEEPHOLE}  if (uFade < 1.0 && uFade < bayer4(gl_FragCoord.xy)) discard;
   vec3 col = vCol;
   float gloss = vSurf.x, glow = vSurf.y, ao = vSurf.z, skin = vSurf.w;
   vec3 N = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
-  vec3 V = normalize(cameraPosition - vW), N0 = N;
+  vec3 V = normalize(cameraPosition - vP), N0 = N;
   //ALBEDO
   float ndl = dot(N, aSunDir);
   float sh = getShadowMask();
@@ -191,7 +204,7 @@ void main() {
   c += aSun * fr * lit * uRim * 0.35;
   c = mix(c, col * (1.0 + glow * 2.4), clamp(glow, 0.0, 1.0));
   c = mix(c, uFlashCol, uFlash);
-  c = toyHaze(c, vW);
+  c = toyHaze(c, vP);
   //FINAL
   gl_FragColor = vec4(c, uOpacity);
   #include <colorspace_fragment>
@@ -245,9 +258,9 @@ export class ToyMaterial extends THREE.ShaderMaterial {
 }
 
 /** An ink line round a body: its back faces, pushed out by a width that holds on the screen. Skinned and instanced too. */
-export function inkMaterial(atmos: Atmosphere, o: { color?: number; width?: number; min?: number } = {}): THREE.ShaderMaterial {
+export function inkMaterial(atmos: Atmosphere, o: { color?: number; width?: number; min?: number; /** cut away with the body it is round (see ToyMaterial's `peep`) */ peep?: boolean } = {}): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    side: THREE.BackSide,
+    side: THREE.BackSide, defines: o.peep ? { PEEP: '' } : {},
     uniforms: { ...atmos.u, uInk: { value: new THREE.Color(o.color ?? 0x1c1433) }, uWidth: { value: o.width ?? 0.0022 }, uMin: { value: o.min ?? 0.012 }, uFade: { value: 1 } },
     vertexShader: /* glsl */ `
 #include <common>
@@ -272,6 +285,8 @@ void main() {
 uniform vec3 uInk; uniform float uFade; varying vec3 vW;
 ${ATMOS_PARS}
 void main() {
+  vec3 vP = vW;
+  ${PEEPHOLE}
   if (uFade < 1.0 && uFade < bayer4(gl_FragCoord.xy)) discard;
   gl_FragColor = vec4(toyHaze(uInk, vW), 1.0);
   #include <colorspace_fragment>
