@@ -100,15 +100,23 @@ export class Rig {
  * A line of bones that follows: a tail, a gill, an antenna. Each joint is a point with a memory of where it was, kept
  * its bone's length from the one before, pulled toward where the pose would have it (`stiff`, falling along the line)
  * and never under the ground. Pose the bones first; then `update` bends them to where the points went.
+ *
+ * SOLIDS: give it the balls its own body is made of (a bone, an offset at rest, how big) and how thick it is itself (`fat`, first joint to
+ * last), and it slides round the body instead of through it. A joint that rests inside one is left alone by as much as it rests in it:
+ * that is where the tail grows out.
  */
+export interface Solid { bone: string; at: readonly [number, number, number]; r: number }
 export class Chain {
+  private solids: { s: Solid; keep: number[]; w: THREE.Vector3 }[] = [];
   private p: THREE.Vector3[] = []; private old: THREE.Vector3[] = [];
   private len: number[] = []; private was: THREE.Vector3[] = []; private started = false;
   stiff: number; tipStiff: number; drag: number; gravity: number; floor: number | null;
-  constructor(private rig: Rig, private names: string[], o: { stiff?: number; tipStiff?: number; drag?: number; gravity?: number; floor?: number | null } = {}) {
+  constructor(private rig: Rig, private names: string[], o: { stiff?: number; tipStiff?: number; drag?: number; gravity?: number; floor?: number | null; solids?: readonly Solid[]; fat?: readonly [number, number] } = {}) {
     this.stiff = o.stiff ?? 60; this.tipStiff = o.tipStiff ?? 14; this.drag = o.drag ?? 5; this.gravity = o.gravity ?? 0; this.floor = o.floor ?? 0;
     for (let i = 0; i < names.length; i++) { this.p.push(new THREE.Vector3()); this.old.push(new THREE.Vector3()); this.was.push(new THREE.Vector3()); }
     for (let i = 1; i < names.length; i++) this.len.push(rig.rest.get(names[i])!.distanceTo(rig.rest.get(names[i - 1])!));
+    const fat = o.fat ?? [0, 0], n = names.length;
+    this.solids = (o.solids ?? []).map((s) => { const c = rig.rest.get(s.bone)!.clone().add(new THREE.Vector3(...s.at)); return { s, w: new THREE.Vector3(), keep: names.map((b, i) => Math.min(rig.rest.get(b)!.distanceTo(c), s.r + fat[0] + ((fat[1] - fat[0]) * i) / Math.max(1, n - 1))) }; });
   }
   reset(): void { this.started = false; }
   /** where a joint is now, in the world */
@@ -119,6 +127,7 @@ export class Chain {
     const want = bones.map((b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld));
     if (!this.started) { want.forEach((w, i) => { this.p[i].copy(w); this.old[i].copy(w); this.was[i].copy(w); }); this.started = true; return; }
     const sc = bones[0].getWorldScale(v3).x, n = bones.length;
+    for (const q of this.solids) q.w.set(...q.s.at).applyMatrix4(this.rig.bone(q.s.bone).matrixWorld);
     const steps = Math.max(1, Math.ceil(dt / (1 / 90))), h = Math.min(dt, 0.1) / steps;
     for (let s = 0; s < steps; s++) {
       // what it hangs on moves evenly through the substeps: moved all at once, each step's catching up became a shake
@@ -134,6 +143,7 @@ export class Chain {
       for (let it = 0; it < 2; it++) for (let i = 1; i < n; i++) {
         v0.copy(this.p[i]).sub(this.p[i - 1]); const L = v0.length() || 1e-3;
         this.p[i].copy(this.p[i - 1]).addScaledVector(v0, (this.len[i - 1] * sc) / L);
+        for (const q of this.solids) { v0.copy(this.p[i]).sub(q.w); const d = v0.length() || 1e-3, k = q.keep[i] * sc; if (d < k) this.p[i].addScaledVector(v0, (k - d) / d); }
       }
     }
     want.forEach((w, i) => this.was[i].copy(w));

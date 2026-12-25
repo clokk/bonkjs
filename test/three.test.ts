@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Sculpt } from '../src/three/Sculpt';
-import { Rig, playKeys } from '../src/three/Rig';
+import { Chain, Rig, playKeys } from '../src/three/Rig';
 import { ChaseCamera } from '../src/three/ChaseCamera';
 
 describe('Sculpt', () => {
@@ -40,6 +40,17 @@ describe('Rig', () => {
     const r = rig(); playKeys(r, [{ t: 0, p: { hip: [0, 0, 0] } }, { t: 1, p: { hip: [1, 0, 0] } }], 1);
     expect(2 * Math.acos(Math.min(1, r.bone('hip').quaternion.w))).toBeCloseTo(1, 1);
   });
+});
+
+describe('Chain', () => {
+  // a tail of three behind a ball, and the ball's own turn throws it against the ball
+  const swing = (solid: boolean): number => {
+    const r = new Rig([{ name: 'hip', at: [0, 2, 0] }, { name: 'a', at: [0, 2, -1], parent: 'hip' }, { name: 'b', at: [0, 2, -2], parent: 'a' }, { name: 'c', at: [0, 2, -3], parent: 'b' }]);
+    const c = new Chain(r, ['a', 'b', 'c'], { stiff: 60, tipStiff: 20, floor: null, ...(solid ? { solids: [{ bone: 'hip', at: [0, 0, 0] as const, r: 1 }], fat: [0.2, 0.2] as const } : {}) });
+    let near = 9; for (let i = 0; i < 90; i++) { r.clear(); r.root.rotation.y = i * 0.25; r.turn('a', 0, 2.6 * Math.sin(i * 0.3), 0); r.root.updateMatrixWorld(true); c.update(1 / 60); if (i > 5) near = Math.min(near, c.point(2).distanceTo(new THREE.Vector3(0, 2, 0))); }
+    return near;
+  };
+  it('goes round a solid it hangs on, where without one it goes through', () => { expect(swing(false)).toBeLessThan(0.9); expect(swing(true)).toBeGreaterThan(1.1); });
 });
 
 describe('ChaseCamera', () => {

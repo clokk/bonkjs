@@ -3,14 +3,14 @@
  * where it is from then on (start, speed, drag, gravity, age). Tens of thousands, one draw call, no work a frame.
  *
  * They are DRAWN, not photographed: smoke is a cluster of lit, two-toned balls whose edges are eaten away as they age,
- * a spark is a streak along the way it flies. Put the mesh in {@link Pipeline.fx}.
+ * a spark is a streak along the way it flies, a pow is a cartoon's burst: a few uneven points, two flat tones, hollowed out as it goes. Put the mesh in {@link Pipeline.fx}.
  */
 import * as THREE from 'three';
 import { ATMOS_PARS, type Atmosphere } from './ToyMaterial';
 import type { Pipeline } from './Pipeline';
 
-export type PuffKind = 'smoke' | 'spark' | 'ember' | 'ring' | 'star' | 'drop' | 'scrap';
-const KIND: Record<PuffKind, number> = { smoke: 0, spark: 1, ember: 2, ring: 3, star: 4, drop: 5, scrap: 6 };
+export type PuffKind = 'smoke' | 'spark' | 'ember' | 'ring' | 'star' | 'drop' | 'scrap' | 'pow';
+const KIND: Record<PuffKind, number> = { smoke: 0, spark: 1, ember: 2, ring: 3, star: 4, drop: 5, scrap: 6, pow: 7 };
 export interface Puff {
   kind: PuffKind; x: number; y: number; z: number; vx?: number; vy?: number; vz?: number;
   life: number; size: number; grow?: number; color: number; bright?: number; drag?: number; gravity?: number; delay?: number;
@@ -60,8 +60,8 @@ void main() {
       float len = size * (kind < 1.5 ? 1.0 + min(sp * 0.09, 7.0) : 1.0 + min(sp * 0.04, 2.0)), w = size * (1.0 - a * 0.7);
       mv.xy += d * position.y * len + vec2(-d.y, d.x) * position.x * w;
     } else {
-      float r = k0.y * 6.283 + (kind > 5.5 ? t * 7.0 * (k0.y - 0.5) : t * (k0.y - 0.5) * 0.8);
-      vec2 q = position.xy; if (kind > 5.5) q.y *= cos(t * 9.0 + k0.y * 20.0);
+      float r = k0.y * 6.283 + (kind > 6.5 ? 0.0 : kind > 5.5 ? t * 7.0 * (k0.y - 0.5) : t * (k0.y - 0.5) * 0.8);
+      vec2 q = position.xy; if (kind > 5.5 && kind < 6.5) q.y *= cos(t * 9.0 + k0.y * 20.0);
       mv.xy += mat2(cos(r), sin(r), -sin(r), cos(r)) * q * size;
       vQ = position.xy;
       vK.w = r;
@@ -105,13 +105,21 @@ void main() {
     c = toyHaze(mix(c, col * 3.0, clamp(vC.a, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.4, a))), vW2);
     gl_FragColor = vec4(c * al, al); return;
   }
-  if (gap < 0.0 && !(kind > 2.5 && kind < 3.5)) discard;
+  if (gap < (kind > 6.5 ? -vSize * 0.75 : 0.0) && !(kind > 2.5 && kind < 3.5)) discard;      // (a burst stands in front of what was struck)
   float br = vC.a, in1 = smoothstep(0.0, 0.06, a);
   if (kind < 1.5) { float k = max(0.0, 1.0 - abs(vQ.x)) * max(0.0, 1.0 - abs(vQ.y)); k = smoothstep(0.0, 0.35, k) * in1; gl_FragColor = vec4(mix(col, vec3(1.0, 0.95, 0.8), k * 0.5) * br * k, k * 0.35); return; }
   if (kind < 2.5) { float k = smoothstep(1.0, 0.0, r) * (1.0 - a) * in1; gl_FragColor = vec4(col * br * k * k, 0.0); return; }
   if (kind < 3.5) { if (gap < -0.8) discard; float w = 0.16 * (1.0 - a) + 0.015; float k = smoothstep(w, 0.0, abs(r - 0.92 + w * 0.5)) * (1.0 - a) * in1; gl_FragColor = vec4(col * br * k, k * 0.3); return; }
   if (kind < 4.5) { float an = atan(vQ.y, vQ.x) + seed * 6.0; float sp = pow(abs(cos(an * 2.5)), 6.0) * 0.75 + 0.25; float k = smoothstep(sp, sp * 0.3, r * (0.7 + a)) * (1.0 - a) * smoothstep(0.0, 0.2, a); gl_FragColor = vec4(col * br * k, k * 0.4); return; }
   if (kind < 5.5) { float k = smoothstep(1.0, 0.75, r); if (k < 0.01) discard; vec3 c = col * (aSky * 0.9 + aSun * 0.5) + smoothstep(0.55, 0.2, length(vQ - vec2(-0.3, 0.35))) * 0.8; gl_FragColor = vec4(c * k, k) * (1.0 - a * a); return; }
+  if (kind > 6.5) {
+    // the points: seven, no two alike; it opens in its first moments and is then eaten from the middle out
+    float an = (atan(vQ.y, vQ.x) / 6.2832 + 0.5) * 7.0, i = floor(an), f = abs(fract(an) - 0.5) * 2.0, tall = 0.72 + 0.28 * fract(sin(i * 12.9 + seed * 78.2) * 43758.5);
+    float open = 0.45 + 0.55 * smoothstep(0.0, 0.18, a), edge = mix(tall, 0.40, pow(f, 0.75)) * open, w = max(fwidth(r), 0.008), hole = smoothstep(0.30, 1.0, a) * tall * 0.95;
+    float al = smoothstep(edge + w, edge - w, r) * smoothstep(hole - w, hole + w, r) * smoothstep(0.0, 0.10, a); if (al < 0.01) discard;
+    float in2 = smoothstep(edge * 0.62 + w, edge * 0.62 - w, r); vec3 c = mix(col, mix(col, vec3(1.0, 0.95, 0.82), 0.75), in2);
+    gl_FragColor = vec4(c * br * al, al * 0.96); return;
+  }
   if (max(abs(vQ.x), abs(vQ.y)) > 0.8) discard;
   float al = 1.0 - smoothstep(0.8, 1.0, a);
   gl_FragColor = vec4(col * (aSun * 0.75 + aSky * 0.7) * al, al);
