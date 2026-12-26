@@ -187,7 +187,28 @@ void main() {
   /** the scene's own target, set: what is compiled now is compiled for it (`renderer.compileAsync`) */
   aim(): void { if (!this.w) { const s = this.renderer.getDrawingBufferSize(new THREE.Vector2()); this.resize(s.x, s.y); } this.renderer.setRenderTarget(this.rtScene); }
 
+  private held = false;
+  /**
+   * EVERY PROGRAM THE TWO SCENES CAN ASK FOR, MADE NOW: also those of things that are hidden, out of the picture or have nothing to show yet, and of
+   * their shadows. A program made in the middle of play holds the picture for 10 to 300 ms, the first time each thing is seen. Call it when a new scene has been
+   * built and something covers it: nothing is drawn meanwhile. The browser makes most of them beside the page's thread; after `most` ms the rest are made here.
+   */
+  async warm(most = 6000): Promise<void> {
+    if (this.held) return;
+    const r = this.renderer; this.held = true;
+    try {
+      this.aim(); const a = r.compileAsync(this.scene, this.camera); r.setRenderTarget(this.rtFx); const b = r.compileAsync(this.fx, this.camera); r.setRenderTarget(null);
+      await Promise.race([Promise.all([a, b]), new Promise((ok) => setTimeout(ok, most))]);
+    } catch { /* then they are made as they are met */ }
+    this.held = false;
+    // a shadow's program is only ever made by casting it: one picture with everything in it
+    const was: [THREE.Object3D, boolean, boolean][] = [];
+    for (const s of [this.scene, this.fx]) s.traverse((o) => { if ((o as THREE.Light).isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    try { this.render(0); } finally { for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } }
+  }
+
   render(dt: number): void {
+    if (this.held) return;
     const r = this.renderer, cam = this.camera, g = this.grade, auto = r.autoClear;
     if (!this.w) { const s = r.getDrawingBufferSize(new THREE.Vector2()); this.resize(s.x, s.y); }
     this.depth.uNearFar.value.set(cam.near, cam.far);
