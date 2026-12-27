@@ -75,33 +75,31 @@ void main() {
   }
   gl_FragColor = vec4(clamp(1.0 - occ / float(N) * 2.6, 0.0, 1.0), z, 0.0, 1.0);
 }`, { ...this.depth, uTexel: { value: new THREE.Vector2() }, uTan: { value: new THREE.Vector2() }, uRadius: { value: 2.2 } });
-    this.mAOBlur = mat(/* glsl */ `
-varying vec2 vUv; uniform sampler2D tAO; uniform vec2 uStep;
-void main() {
-  vec2 c = texture2D(tAO, vUv).xy; float s = c.x, w = 1.0;
-  for (int i = -3; i <= 3; i++) { if (i == 0) continue; vec2 q = texture2D(tAO, vUv + uStep * float(i)).xy; float k = exp(-abs(q.y - c.y) * 1.4 / (1.0 + c.y * 0.03)); s += q.x * k; w += k; }
-  gl_FragColor = vec4(s / w, c.y, 0.0, 1.0);
-}`, { tAO: { value: null }, uStep: { value: new THREE.Vector2() } });
-    this.mMix = mat(/* glsl */ `
-varying vec2 vUv; uniform sampler2D tScene, tAO, tFx; uniform float uAO;
-void main() {
-  vec3 c = texture2D(tScene, vUv).rgb;
-  float ao = mix(1.0, texture2D(tAO, vUv).x, uAO);
-  // the dark of a corner is violet, not black
-  c *= mix(vec3(0.34, 0.27, 0.52), vec3(1.0), ao);
-  vec4 f = texture2D(tFx, vUv);
-  gl_FragColor = vec4(min(c * (1.0 - f.a) + f.rgb, vec3(24.0)), 1.0);
-}`, { tScene: { value: null }, tAO: { value: null }, tFx: { value: null }, uAO: { value: 1 } });
-    this.mDown = mat(/* glsl */ `
-varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uTexel; uniform float uFirst, uThresh;
+    // FOUR SMALL PASSES IN ONE PROGRAM, told apart by a number: occlusion smoothed, all laid together, bloom down, bloom up. (How many programs one picture uses has a limit: past about 93, Chrome on a Mac makes some of its
+    // drawing setups again in every picture.) Each has every texture, also those it does not read: one left from the last pass could be the very one that is being written
+    const four = /* glsl */ `
+varying vec2 vUv; uniform int uPass; uniform sampler2D tMap, tAO, tFx; uniform vec2 uTexel; uniform float uAO, uFirst, uThresh;
 vec3 s(vec2 o) { vec3 c = texture2D(tMap, vUv + o * uTexel).rgb; if (uFirst > 0.5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(uThresh, uThresh + 0.9, l); c /= 1.0 + l * 0.12; } return c; }
-void main() { gl_FragColor = vec4((s(vec2(0.0)) * 4.0 + s(vec2(-1.0)) + s(vec2(1.0)) + s(vec2(1.0, -1.0)) + s(vec2(-1.0, 1.0))) / 8.0, 1.0); }`,
-      { tMap: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 }, uThresh: { value: 1 } });
-    this.mUp = mat(/* glsl */ `
-varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uTexel;
-vec3 s(vec2 o) { return texture2D(tMap, vUv + o * uTexel).rgb; }
-void main() { gl_FragColor = vec4((s(vec2(-2.0, 0.0)) + s(vec2(2.0, 0.0)) + s(vec2(0.0, 2.0)) + s(vec2(0.0, -2.0)) + 2.0 * (s(vec2(-1.0, 1.0)) + s(vec2(1.0)) + s(vec2(1.0, -1.0)) + s(vec2(-1.0)))) / 12.0 * 0.85, 1.0); }`,
-      { tMap: { value: null }, uTexel: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
+void main() {
+  if (uPass == 0) {
+    vec2 c = texture2D(tAO, vUv).xy; float a = c.x, w = 1.0;
+    for (int i = -3; i <= 3; i++) { if (i == 0) continue; vec2 q = texture2D(tAO, vUv + uTexel * float(i)).xy; float k = exp(-abs(q.y - c.y) * 1.4 / (1.0 + c.y * 0.03)); a += q.x * k; w += k; }
+    gl_FragColor = vec4(a / w, c.y, 0.0, 1.0);
+  } else if (uPass == 1) {
+    vec3 c = texture2D(tMap, vUv).rgb;
+    float ao = mix(1.0, texture2D(tAO, vUv).x, uAO);
+    // the dark of a corner is violet, not black
+    c *= mix(vec3(0.34, 0.27, 0.52), vec3(1.0), ao);
+    vec4 f = texture2D(tFx, vUv);
+    gl_FragColor = vec4(min(c * (1.0 - f.a) + f.rgb, vec3(24.0)), 1.0);
+  } else if (uPass == 2) {
+    gl_FragColor = vec4((s(vec2(0.0)) * 4.0 + s(vec2(-1.0)) + s(vec2(1.0)) + s(vec2(1.0, -1.0)) + s(vec2(-1.0, 1.0))) / 8.0, 1.0);
+  } else {
+    gl_FragColor = vec4((s(vec2(-2.0, 0.0)) + s(vec2(2.0, 0.0)) + s(vec2(0.0, 2.0)) + s(vec2(0.0, -2.0)) + 2.0 * (s(vec2(-1.0, 1.0)) + s(vec2(1.0)) + s(vec2(1.0, -1.0)) + s(vec2(-1.0)))) / 12.0 * 0.85, 1.0);
+  }
+}`, one = (pass: number, o: Partial<THREE.ShaderMaterialParameters> = {}): THREE.ShaderMaterial => mat(four, {
+      uPass: { value: pass }, tMap: { value: null }, tAO: { value: null }, tFx: { value: null }, uTexel: { value: new THREE.Vector2() }, uAO: { value: 1 }, uFirst: { value: 0 }, uThresh: { value: 1 } }, o);
+    this.mAOBlur = one(0); this.mMix = one(1); this.mDown = one(2); this.mUp = one(3, { blending: THREE.AdditiveBlending, transparent: true });
     this.mFinal = mat(/* glsl */ `
 varying vec2 vUv; ${lin}
 uniform sampler2D tMap, tBloom, tSoft; uniform vec2 uTexel, uSun; uniform vec3 uSunCol; uniform float uSunK, uAspect;
@@ -226,9 +224,9 @@ void main() {
       (this.mAO.uniforms.uTan.value as THREE.Vector2).set(tan * cam.aspect, tan);
       (this.mAO.uniforms.uTexel.value as THREE.Vector2).set(1 / this.w, 1 / this.h);
       this.pass(this.mAO, this.rtAO);
-      this.mAOBlur.uniforms.tAO.value = this.rtAO.texture; (this.mAOBlur.uniforms.uStep.value as THREE.Vector2).set(1 / this.rtAO.width, 0);
+      this.mAOBlur.uniforms.tAO.value = this.rtAO.texture; (this.mAOBlur.uniforms.uTexel.value as THREE.Vector2).set(1 / this.rtAO.width, 0);
       this.pass(this.mAOBlur, this.rtAO2);
-      this.mAOBlur.uniforms.tAO.value = this.rtAO2.texture; (this.mAOBlur.uniforms.uStep.value as THREE.Vector2).set(0, 1 / this.rtAO.height);
+      this.mAOBlur.uniforms.tAO.value = this.rtAO2.texture; (this.mAOBlur.uniforms.uTexel.value as THREE.Vector2).set(0, 1 / this.rtAO.height);
       this.pass(this.mAOBlur, this.rtAO);
     }
     T?.mark('effects');
@@ -239,7 +237,7 @@ void main() {
     this.fx.background = bg;
     T?.mark('bloom');
     const m = this.mMix.uniforms;
-    m.tScene.value = this.rtScene.texture; m.tAO.value = this.rtAO.texture; m.tFx.value = this.rtFx.texture; m.uAO.value = useAO ? g.ao : 0;
+    m.tMap.value = this.rtScene.texture; m.tAO.value = this.rtAO.texture; m.tFx.value = this.rtFx.texture; m.uAO.value = useAO ? g.ao : 0;
     this.pass(this.mMix, this.rtMix);
 
     let src: THREE.WebGLRenderTarget = this.rtMix;
