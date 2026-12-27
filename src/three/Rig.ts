@@ -109,7 +109,7 @@ export interface Solid { bone: string; at: readonly [number, number, number]; r:
 export class Chain {
   private solids: { s: Solid; keep: number[]; w: THREE.Vector3 }[] = [];
   private p: THREE.Vector3[] = []; private old: THREE.Vector3[] = [];
-  private len: number[] = []; private was: THREE.Vector3[] = []; private started = false;
+  private len: number[] = []; private was: THREE.Vector3[] = []; private started = false; private h = 0;
   stiff: number; tipStiff: number; drag: number; gravity: number; floor: number | null;
   constructor(private rig: Rig, private names: string[], o: { stiff?: number; tipStiff?: number; drag?: number; gravity?: number; floor?: number | null; solids?: readonly Solid[]; fat?: readonly [number, number] } = {}) {
     this.stiff = o.stiff ?? 60; this.tipStiff = o.tipStiff ?? 14; this.drag = o.drag ?? 5; this.gravity = o.gravity ?? 0; this.floor = o.floor ?? 0;
@@ -118,7 +118,7 @@ export class Chain {
     const fat = o.fat ?? [0, 0], n = names.length;
     this.solids = (o.solids ?? []).map((s) => { const c = rig.rest.get(s.bone)!.clone().add(new THREE.Vector3(...s.at)); return { s, w: new THREE.Vector3(), keep: names.map((b, i) => Math.min(rig.rest.get(b)!.distanceTo(c), s.r + fat[0] + ((fat[1] - fat[0]) * i) / Math.max(1, n - 1))) }; });
   }
-  reset(): void { this.started = false; }
+  reset(): void { this.started = false; this.h = 0; }
   /** where a joint is now, in the world */
   point(i: number): THREE.Vector3 { return this.p[i]; }
   update(dt: number): void {
@@ -128,14 +128,16 @@ export class Chain {
     if (!this.started) { want.forEach((w, i) => { this.p[i].copy(w); this.old[i].copy(w); this.was[i].copy(w); }); this.started = true; return; }
     const sc = bones[0].getWorldScale(v3).x, n = bones.length;
     for (const q of this.solids) q.w.set(...q.s.at).applyMatrix4(this.rig.bone(q.s.bone).matrixWorld);
-    const steps = Math.max(1, Math.ceil(dt / (1 / 90))), h = Math.min(dt, 0.1) / steps;
+    // a picture may follow another in no time at all (a fast screen, a clock that counts in whole milliseconds): then nothing moves, but the bones are still bent.
+    // (Speed is a distance over the step it was made in: with a step of 0 it was not a number, and a tail that is not a number never comes back)
+    const steps = dt > 1e-6 ? Math.max(1, Math.ceil(dt / (1 / 90))) : 0, h = Math.min(dt, 0.1) / Math.max(1, steps), was = this.h || h; if (steps) this.h = h;
     for (let s = 0; s < steps; s++) {
       // what it hangs on moves evenly through the substeps: moved all at once, each step's catching up became a shake
       const f = (s + 1) / steps;
       this.p[0].copy(this.was[0]).lerp(want[0], f); this.old[0].copy(this.p[0]);
       for (let i = 1; i < n; i++) {
         const t = i / (n - 1), k = this.stiff + (this.tipStiff - this.stiff) * t, p = this.p[i], o = this.old[i];
-        const vx = (p.x - o.x) / h, vy = (p.y - o.y) / h, vz = (p.z - o.z) / h, dr = Math.exp(-this.drag * h);
+        const g = s ? h : was, vx = (p.x - o.x) / g, vy = (p.y - o.y) / g, vz = (p.z - o.z) / g, dr = Math.exp(-this.drag * h);
         o.copy(p); const w = v3.copy(this.was[i]).lerp(want[i], f);
         p.x += (vx * dr + (w.x - p.x) * k * h) * h; p.y += (vy * dr + (w.y - p.y) * k * h - this.gravity * h) * h; p.z += (vz * dr + (w.z - p.z) * k * h) * h;
         if (this.floor !== null && p.y < this.floor) p.y = this.floor;
