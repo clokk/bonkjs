@@ -32,6 +32,23 @@ describe('Game loop', () => {
     Time.fixedDeltaTime = 1 / 60;
   });
 
+  it('leaves out the refreshes that pace refuses, and loses no time by it', () => {
+    const loop = fakeLoop();
+    const game = new Game();
+    let frames = 0, ticks = 0, n = 0;
+    const dts: number[] = [];
+    game.onFixedUpdate(() => { ticks++; });
+    game.onUpdate(() => { frames++; dts.push(Time.deltaTime); });
+
+    game.start();
+    game.pace = () => ++n % 2 === 0;            // every second refresh
+    for (let i = 0; i < 16; i++) loop.frame(31.25);
+    expect(frames).toBe(1 + 8);
+    expect(dts.slice(1).every((dt) => dt === 1 / 16)).toBe(true);
+    expect(ticks).toBe(8);                      // half a second of 16 ticks: the same as undivided
+    game.stop();
+  });
+
   it('keeps running after a callback throws', () => {
     const loop = fakeLoop();
     const game = new Game();

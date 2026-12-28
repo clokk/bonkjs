@@ -93,6 +93,8 @@ bonkjs from your own clock (headless tests, replays, a host loop). It doesn't cl
 
 #### Frame clamp & errors (v0.6.13+)
 
+- **`pace`** (default `null`): `game.pace = (timestamp) => boolean`, asked at each display refresh by the `start()` loop;
+  `false` leaves that refresh out (no tick, no draw) and the next frame's dt covers it. For a frame-rate limit.
 - **`maxDeltaTime`** (default `0.25`s): `init({ maxDeltaTime })` or `game.maxDeltaTime = …`. The `start()` loop
   clamps each frame's dt to it, which caps catch-up at `maxDeltaTime / fixedDeltaTime` fixed ticks per frame
   (15 at the defaults). Time clamped off is simply lost, so the sim falls behind the wall clock by that much.

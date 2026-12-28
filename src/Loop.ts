@@ -34,6 +34,12 @@ export class Loop {
     this._maxDeltaTime = value;
   }
 
+  /** Asked at every display refresh the `start()` loop is given, with that refresh's own timestamp (ms): answer
+   *  `false` and the refresh is left out whole (no tick, no draw). No time is lost: the next frame's dt covers it.
+   *  For a frame-rate limit: count refreshes and let every n-th through, so that frames stay evenly spaced.
+   *  `null` (default): every refresh is a frame. */
+  pace: ((timestamp: number) => boolean) | null = null;
+
   /** Register a callback for fixed-timestep updates (every {@link Time.fixedDeltaTime}, default 1/60s). */
   onFixedUpdate(cb: UpdateCallback): () => void {
     this.fixedUpdateCallbacks.push(cb);
@@ -160,20 +166,22 @@ export class Loop {
   /** Called last in every frame. A renderer that is driven by the loop draws here; Pixi's own ticker does not need it. */
   protected draw(): void {}
 
-  private loop = (): void => {
+  private loop = (timestamp?: number): void => {
     if (!this.running) return;
-
-    const now = performance.now();
-    let dt = (now - this.lastTime) / 1000;
-    this.lastTime = now;
-
-    // Clamp to prevent spiral of death
-    if (dt > this._maxDeltaTime) dt = this._maxDeltaTime;
 
     // Request the next frame BEFORE ticking: a callback that throws surfaces as an uncaught error for this
     // frame only, instead of silently ending the loop for good. (It also means stop()/destroy() called from
     // inside a callback cancel the frame that's actually pending.)
     this.animFrameId = requestAnimationFrame(this.loop);
+
+    const now = performance.now();
+    if (this.pace && !this.pace(timestamp ?? now)) return;
+
+    let dt = (now - this.lastTime) / 1000;
+    this.lastTime = now;
+
+    // Clamp to prevent spiral of death
+    if (dt > this._maxDeltaTime) dt = this._maxDeltaTime;
 
     if (!this.paused) this.tick(dt);
   };
