@@ -3,14 +3,15 @@
  * where it is from then on (start, speed, drag, gravity, age). Tens of thousands, one draw call, no work a frame.
  *
  * They are DRAWN, not photographed: smoke is a cluster of lit, two-toned balls whose edges are eaten away as they age,
- * a spark is a streak along the way it flies, a pow is a cartoon's burst: a few uneven points, two flat tones, hollowed out as it goes. Put the mesh in {@link Pipeline.fx}.
+ * a spark is a streak along the way it flies, a pow is a cartoon's burst: a few uneven points, two flat tones, hollowed out as it goes;
+ * a hit is a pow with a way to it: drawn out along its speed (which hardly moves it, with a high drag), and open in the middle at once, so it never covers what was struck. Put the mesh in {@link Pipeline.fx}.
  */
 import * as THREE from 'three';
 import { ATMOS_PARS, type Atmosphere } from './ToyMaterial';
 import type { Pipeline } from './Pipeline';
 
-export type PuffKind = 'smoke' | 'spark' | 'ember' | 'ring' | 'star' | 'drop' | 'scrap' | 'pow';
-const KIND: Record<PuffKind, number> = { smoke: 0, spark: 1, ember: 2, ring: 3, star: 4, drop: 5, scrap: 6, pow: 7 };
+export type PuffKind = 'smoke' | 'spark' | 'ember' | 'ring' | 'star' | 'drop' | 'scrap' | 'pow' | 'hit';
+const KIND: Record<PuffKind, number> = { smoke: 0, spark: 1, ember: 2, ring: 3, star: 4, drop: 5, scrap: 6, pow: 7, hit: 8 };
 export interface Puff {
   kind: PuffKind; x: number; y: number; z: number; vx?: number; vy?: number; vz?: number;
   life: number; size: number; grow?: number; color: number; bright?: number; drag?: number; gravity?: number; delay?: number;
@@ -61,6 +62,9 @@ void main() {
       vec2 d = sp > 0.01 ? vv.xy / sp : vec2(0.0, 1.0);
       float len = size * (kind < 1.5 ? 1.0 + min(sp * 0.09, 7.0) : 1.0 + min(sp * 0.04, 2.0)), w = size * (1.0 - a * 0.7);
       mv.xy += d * position.y * len + vec2(-d.y, d.x) * position.x * w;
+    } else if (kind > 7.5) {
+      vec3 vv = (viewMatrix * vec4(v0.xyz, 0.0)).xyz; float sp = length(vv.xy); vec2 d = sp > 0.01 ? vv.xy / sp : vec2(0.0, 1.0);
+      mv.xy += (d * (position.y + 0.25) * 1.5 + vec2(-d.y, d.x) * position.x * 0.78) * size;
     } else {
       float r = k0.y * 6.283 + (kind > 6.5 ? 0.0 : kind > 5.5 ? t * 7.0 * (k0.y - 0.5) : t * (k0.y - 0.5) * 0.8);
       vec2 q = position.xy; if (kind > 5.5 && kind < 6.5) q.y *= cos(t * 9.0 + k0.y * 20.0);
@@ -84,17 +88,18 @@ void main() {
     // smoke: a ball made of balls, eaten from its edges
     if (r > 1.0 || gap < -vSize * 1.2) discard;          // off the ball, or all of it behind something
     if (0.94 - r - a * a * 0.62 < -0.12) discard;         // eaten already, whatever the noise says
+    float close = smoothstep(0.85, 0.30, vSize / max(vZ, 0.01)); if (close < 0.01) discard;      // one that has blown up against the eye would be the whole picture: it is gone before it is
     float ca = cos(vK.w), sa = sin(vK.w); vec2 q = mat2(ca, sa, -sa, ca) * vQ;
     float n = fbm(q * 1.9 + seed * 71.0 + a * 0.5);
     float edge = 0.94 - r - n * 0.42 - a * a * 0.62;
-    // dust never hides the one who must be seen: between the eye and them it thins to a veil, and a veil has no edge
+    // dust never hides the one who must be seen: between the eye and them it thins to a veil, and a veil has no edge (so thin that forty of them, one behind another, still are one)
     float veil = 0.0;
     if (aPeep.w > 0.0) {
       vec3 ax = aPeep.xyz - cameraPosition; float L = length(ax); ax /= L; vec3 rel = vW2 - cameraPosition; float t = dot(rel, ax);
       float side = length(rel - ax * t) / (aPeep.w * 1.5 + vSize);
       veil = (1.0 - smoothstep(0.55, 1.1, side)) * smoothstep(L + aPeep.w * 0.3, L - aPeep.w * 0.4, t);
     }
-    float al = smoothstep(0.0, 0.07 + 0.75 * veil, edge + 0.12) * (1.0 - 0.72 * veil);
+    float al = smoothstep(0.0, 0.07 + 0.75 * veil, edge + 0.12) * (1.0 - 0.94 * veil) * close;
     // it meets the ground as the ball it stands for, with a ragged hem, not as a card cut straight across
     al *= smoothstep(0.0, 0.08 + vSize * 0.10, gap + vSize * (0.75 * sqrt(max(0.0, 1.0 - r * r)) + (n - 0.5) * 0.9 - 0.28));
     if (al < 0.01) discard;
@@ -114,6 +119,15 @@ void main() {
   if (kind < 3.5) { if (gap < -0.8) discard; float w = 0.16 * (1.0 - a) + 0.015; float k = smoothstep(w, 0.0, abs(r - 0.92 + w * 0.5)) * (1.0 - a) * in1; gl_FragColor = vec4(col * br * k, k * 0.3); return; }
   if (kind < 4.5) { float an = atan(vQ.y, vQ.x) + seed * 6.0; float sp = pow(abs(cos(an * 2.5)), 6.0) * 0.75 + 0.25; float k = smoothstep(sp, sp * 0.3, r * (0.7 + a)) * (1.0 - a) * smoothstep(0.0, 0.2, a); gl_FragColor = vec4(col * br * k, k * 0.4); return; }
   if (kind < 5.5) { float k = smoothstep(1.0, 0.75, r); if (k < 0.01) discard; vec3 c = col * (aSky * 0.9 + aSun * 0.5) + smoothstep(0.55, 0.2, length(vQ - vec2(-0.3, 0.35))) * 0.8; gl_FragColor = vec4(c * k, k) * (1.0 - a * a); return; }
+  if (kind > 7.5) {
+    // the same with one long point before it, and hollowed from behind: by its third picture whoever was struck is seen through it
+    vec2 q = vQ + vec2(0.0, 0.25); float rr = length(q), an = (atan(q.x, q.y) / 6.2832 + 0.5) * 7.0, i = floor(an), f = abs(fract(an) - 0.5) * 2.0, fore = smoothstep(0.2, 1.0, q.y / max(rr, 0.001));
+    float tall = 0.52 + 0.20 * fract(sin(i * 12.9 + seed * 78.2) * 43758.5) + 0.58 * fore * fore, open = 0.5 + 0.5 * smoothstep(0.0, 0.22, a), w = max(fwidth(rr), 0.008);
+    float edge = mix(tall, 0.34, pow(f, 0.7)) * open, hole = smoothstep(0.16, 1.0, a) * tall * 1.02;
+    float al = smoothstep(edge + w, edge - w, rr) * smoothstep(hole - w, hole + w, rr) * smoothstep(0.0, 0.12, a); if (al < 0.01) discard;
+    float in3 = smoothstep(edge * 0.58 + w, edge * 0.58 - w, rr), ln = smoothstep(edge * 0.86 - w, edge * 0.86 + w, rr);      // (an inked edge: it must be read on a pale street and on a dark one)
+    gl_FragColor = vec4(mix(mix(col, mix(col, vec3(1.0, 0.95, 0.82), 0.85), in3) * br, vec3(0.020, 0.012, 0.045), ln) * al, al * 0.97); return;
+  }
   if (kind > 6.5) {
     // the points: seven, no two alike; it opens in its first moments and is then eaten from the middle out
     float an = (atan(vQ.y, vQ.x) / 6.2832 + 0.5) * 7.0, i = floor(an), f = abs(fract(an) - 0.5) * 2.0, tall = 0.72 + 0.28 * fract(sin(i * 12.9 + seed * 78.2) * 43758.5);
