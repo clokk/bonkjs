@@ -39,6 +39,7 @@ export class Puffs {
       vertexShader: /* glsl */ `
 attribute vec4 p0, v0, c0, s0, k0;   // place+birth · speed+life · colour+bright · size,grow,drag,gravity · kind,seed
 uniform float uNow; varying vec2 vQ; varying vec4 vC; varying vec4 vK; varying float vZ; varying vec3 vW2; varying float vSize;
+vec2 pivot;      // (on ground that is not flat: Relief.ts)
 void main() {
   float t = uNow - p0.w, life = v0.w, a = t / life;
   vQ = position.xy; vC = c0; vK = vec4(k0.x, k0.y, a, 0.0); vZ = 0.0; vW2 = vec3(0.0); vSize = 1.0;
@@ -51,8 +52,9 @@ void main() {
   if (kind < 0.5) size *= smoothstep(0.0, 0.08, a) * 0.6 + 0.4;
   if (p.y < 0.1 && kind > 4.5) p.y = 0.1;
   vec4 mv;
-  if (kind > 2.5 && kind < 3.5) { mv = viewMatrix * vec4(p + vec3(position.x, 0.0, position.y) * size, 1.0); }
+  if (kind > 2.5 && kind < 3.5) { mv = viewMatrix * vec4(p + vec3(position.x, 0.0, position.y) * size, 1.0); pivot = p.xz + position.xy * size; }      // flat on the ground: it lies over it
   else {
+    pivot = p.xz;                                      // a card that faces the eye is stiff, or beside a cliff a corner of it is drawn up into a spike
     mv = viewMatrix * vec4(p, 1.0);
     if ((kind > 0.5 && kind < 1.5) || (kind > 4.5 && kind < 5.5)) {
       vec3 vv = (viewMatrix * vec4(vel, 0.0)).xyz; float sp = length(vv.xy);
