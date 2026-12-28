@@ -23,5 +23,6 @@ export { Puffs, type Puff, type PuffKind } from './Puffs';
 export { Density } from './Density';
 export { GpuTimer } from './GpuTimer';
 export { Sight } from './Sight';
+export { Seen, type Worn, type Ranked } from './Seen';
 export { Lod, type Cut, type Cuts } from './Lod';
 export { Relief, RELIEF_N, heightAt } from './Relief';
