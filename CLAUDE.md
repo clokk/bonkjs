@@ -30,7 +30,7 @@ bonkjs/
 
 ## bonkjs/three (the 3D side, `src/three/`)
 
-Its own entry; no PixiJS in it (`three` is an optional peer). `Loop.ts` is the clock both sides share: `Game` (Pixi) and `Game3D` (three) extend it.
+Its own entry; no PixiJS in it (`three` is an optional peer, 0.185 or later: `Lod` needs its `meshopt_simplifier`). `Loop.ts` is the clock both sides share: `Game` (Pixi) and `Game3D` (three) extend it.
 
 - `Game3D` canvas, WebGL2 renderer, resize, and a resolution that steps down by itself when frames run long, and comes back up when that bought nothing (`Density`)
 - `ToyMaterial` + `Atmosphere` one lighting model for a whole game: two-step light, coloured shadow, gloss, haze, night, and the peephole that cuts away what hides the player. `albedo` takes GLSL. `inkMaterial` is the outline hull
@@ -40,6 +40,8 @@ Its own entry; no PixiJS in it (`three` is an optional peer). `Loop.ts` is the c
 - `GpuTimer` what the card spends on each part of a frame (`pipe.timer = new GpuTimer(gl)`); on tile-based cards the parts overlap
 - `Lod` coarser cuts of a mesh kept in its own index (`await Lod.ready`, `cut`, `wear`): for far off, and for its shadow. Whoever reads a cut mesh's whole index gets the cuts too
 - `Sight` what the camera can see, with slack and a `version`, for culling many things by hand
+- `Seen` draws only the instances the lens can see, while whatever throws a shadow still reaches the shadow maps (`Seen.able = true` first, then `watch`, `wear`)
+- `Relief` hills, pits and cliffs under a game whose rules stay flat: lifts everything as it is drawn, by the height of the ground there
 - `Puffs` GPU particles (smoke, spark, ember, ring, star, drop, scrap, pow: a cartoon burst); `Debris` lumps with weight that heap; `ChaseCamera`, `PointerLook`
 
 Yaw 0 faces +z everywhere; forward is (sin yaw, cos yaw). three flips normals on BackSide materials (the ink hull negates them back).

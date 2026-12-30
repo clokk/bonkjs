@@ -113,7 +113,7 @@ const pipe = new Pipeline(game.renderer, game.scene, game.camera, 2);
 game.render = () => pipe.render(Time.deltaTime);
 ```
 
-`npm install three` alongside it (0.180 or later). The 2D entry never loads it.
+`npm install three` alongside it (0.185 or later). The 2D entry never loads it.
 
 ## Camera
 
