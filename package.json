@@ -1,6 +1,6 @@
 {
   "name": "bonkjs",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "A lean game toolkit for the web: 2D on PixiJS, 3D on three.js. Game loop, input, cameras, sound, art tools and devtools, and nothing in your way",
   "type": "module",
   "main": "./dist/bonkjs.js",
