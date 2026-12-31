@@ -47,6 +47,7 @@ Its own entry; no PixiJS in it (`three` is an optional peer, 0.185 or later: `Lo
 - `Seen` draws only the instances the lens can see, while whatever throws a shadow still reaches the shadow maps (`Seen.able = true` first, then `watch`, `wear`)
 - `Relief` hills, pits and cliffs under a game whose rules stay flat: lifts everything as it is drawn, by the height of the ground there
 - `Puffs` GPU particles (smoke, spark, ember, ring, star, drop, scrap, pow: a cartoon burst); `Debris` lumps with weight that heap; `ChaseCamera`, `PointerLook`
+- `TouchPad` a thumb stick and buttons over the canvas, as page elements that press real keys. (2D's `TouchControls` needs PixiJS)
 
 Yaw 0 faces +z everywhere; forward is (sin yaw, cos yaw). three flips normals on BackSide materials (the ink hull negates them back).
 
@@ -111,6 +112,9 @@ Games access raw PixiJS objects (Application, Container, Renderer) directly. No 
 - Raw key/mouse access via KeyboardEvent.code
 - `getPress` / `getPressDown` / `getPressUp`: any key, click or finger, for one-button games
 - Smoothed and raw axis variants
+
+### Sound (Sound.ts)
+- Sounds made in code, no files. `play(name, { at })` at an exact moment of the audio clock (`sound.now`); `every(step, (i, at) => …)` is a beat that doesn't wobble
 
 ### Math (vec2.ts)
 - Functional vector math — all operations return new tuples, never mutate

@@ -59,11 +59,29 @@ sound.play('boom', { volume: 0.7, pan: -0.4, pitch: 0.9 });
 ## Playing
 
 ```typescript
-sound.play(name, { volume, pitch, pan });
+sound.play(name, { volume, pitch, pan, at });
 // volume: multiplier on the baked volume
 // pitch:  playbackRate multiplier (composes with the def's jitter)
 // pan:    -1 (left) .. 1 (right)
+// at:     the moment it starts, on the audio clock: sound.now + 0.5. Exact, and not rate-limited
 ```
+
+## Music that keeps time
+
+A note started by a frame starts when that frame happens to come, up to 16 ms late and never twice the same: a beat made so wobbles. `every` calls you a
+little early with the exact moment, and you hand it on as `at`:
+
+```typescript
+const stop = sound.every(60 / 104 / 4, (i, at) => {          // sixteenths at 104 beats a minute
+  if (i % 4 === 0) sound.play('kick', { at });
+  if (i % 4 === 2) sound.play('hat', { at, volume: 0.6 });
+});
+```
+
+- `i` counts from 0. Pass a function instead of a number when the tempo changes: `sound.every(() => 60 / bpm / 4, …)`.
+- It begins once sound is unlocked, and goes on by itself: don't call it from `onUpdate`. What stops it is what it returns.
+- Beats it comes too late for, after a long frame or in a hidden tab, are left out and still counted, so it stays in time and never bursts.
+- It knows nothing of `Time.timeScale` or of a paused game. Look at your own state in the beat, and play nothing.
 
 ## Buses & volume
 

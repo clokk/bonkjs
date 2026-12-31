@@ -152,9 +152,12 @@ void main() {
     });
   }
 
-  setQuality(q: 0 | 1 | 2): void { if (q === this.quality) return; this.quality = q; const { w, h } = this; this.w = 0; this.resize(w, h); }
-  /** in real pixels */
-  resize(w: number, h: number): void {
+  setQuality(q: 0 | 1 | 2): void { if (q === this.quality) return; this.quality = q; if (!this.w) return; const { w, h } = this; this.w = 0; this.fit(w, h); }
+  private own = false; private readonly buffer = new THREE.Vector2();
+  /** Only for a size other than the canvas's, in real pixels: it follows the canvas by itself, until this is called once. From then on its size is yours. */
+  resize(w: number, h: number): void { this.own = true; this.fit(w, h); }
+  private follow(): void { if (this.own && this.w) return; const s = this.renderer.getDrawingBufferSize(this.buffer); this.fit(s.x, s.y); }
+  private fit(w: number, h: number): void {
     w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
     if (w === this.w && h === this.h) return;
     this.w = w; this.h = h;
@@ -183,7 +186,7 @@ void main() {
   }
 
   /** the scene's own target, set: what is compiled now is compiled for it (`renderer.compileAsync`) */
-  aim(): void { if (!this.w) { const s = this.renderer.getDrawingBufferSize(new THREE.Vector2()); this.resize(s.x, s.y); } this.renderer.setRenderTarget(this.rtScene); }
+  aim(): void { this.follow(); this.renderer.setRenderTarget(this.rtScene); }
 
   private held = false;
   /**
@@ -202,13 +205,18 @@ void main() {
     // a shadow's program is only ever made by casting it: one picture with everything in it
     const was: [THREE.Object3D, boolean, boolean][] = [];
     for (const s of [this.scene, this.fx]) s.traverse((o) => { if ((o as THREE.Light).isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
-    try { this.render(0); } finally { for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } }
+    try { this.draw(); } finally { for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } }
   }
 
+  /** One picture. Nothing is drawn while `window.__look.unseen` is true: a script that plays the game and only now and then takes a picture of it sets that */
   render(dt: number): void {
     if (this.held) return;
+    this.ripples = this.ripples.filter((q) => (q.t += dt) < q.dur);
+    if ((globalThis as { __look?: { unseen?: boolean } }).__look?.unseen !== true) this.draw();
+  }
+  private draw(): void {
     const r = this.renderer, cam = this.camera, g = this.grade, auto = r.autoClear;
-    if (!this.w) { const s = r.getDrawingBufferSize(new THREE.Vector2()); this.resize(s.x, s.y); }
+    this.follow();
     this.depth.uNearFar.value.set(cam.near, cam.far);
     r.autoClear = true;
     const T = this.timer, sm = r.shadowMap, cast = sm.render;
@@ -261,7 +269,6 @@ void main() {
     (f.uSun.value as THREE.Vector2).set(this.v.x * 0.5 + 0.5, this.v.y * 0.5 + 0.5);
     f.uSunK.value = facing && this.quality > 0 ? g.shafts * Math.max(0, 1 - Math.max(Math.abs(this.v.x), Math.abs(this.v.y)) * 0.5) : 0;
     const rip = f.uRip.value as THREE.Vector4[], rk = f.uRipK.value as THREE.Vector2[];
-    this.ripples = this.ripples.filter((q) => (q.t += dt) < q.dur);
     for (let i = 0; i < 4; i++) {
       const q = this.ripples[i]; if (!q) { rk[i].set(1, 0); continue; }
       const t = q.t / q.dur; this.v.set(q.x, q.y, q.z).project(cam);

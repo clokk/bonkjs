@@ -84,6 +84,25 @@ pipe.grade.bloom = 0.5; pipe.grade.vignette = 0.2;    // what there is to turn: 
 await pipe.warm();                                    // here, instead of game.warm()
 ```
 
+It follows the canvas when the window changes. (`pipe.resize(w, h)` is only for a size of its own, in real pixels; from then on you look after it.)
+
+## Thumbs
+
+On a phone a game needs a stick and buttons. `TouchPad` puts them over the canvas and presses real keys, so what plays with arrows and Space plays with thumbs as it is.
+
+```ts
+import { Keys, TouchPad } from 'bonkjs/three';
+
+const pad = new TouchPad({ parent, buttons: [{ key: Keys.Space, label: 'Jump' }, { key: Keys.E, label: 'Hit', color: '#ffb45c' }] });
+```
+
+- `parent` is the same element as for `Game3D`. The stick appears where the left thumb comes down; the first button is the one nearest the right thumb.
+- `pad.x` and `pad.y`, -1 to 1, right and down, say how far it is pushed, for walking slowly. The stick holds the arrow keys down as well: move by one or the other, not by both at once.
+- It shows itself to those who touch and goes at the first key. `pad.hide()` in menus, `pad.show()` in play.
+- `stick: false` leaves the stick out; `position: [0.9, 0.5]` and `size` put a button elsewhere; `pad.element` holds plain page elements to restyle.
+- `TouchControls` is the 2D one, drawn with PixiJS. It isn't in here.
+- Making your own? Listen for `touchstart`, not `pointerdown`: Safari leaves the second out while another finger is moving. The top of `TouchPad.ts` has the rest of what phones taught.
+
 ## Puffs: smoke, sparks and blows
 
 ![The nine kinds](img/three-puffs.jpg)
@@ -120,6 +139,8 @@ for (let i = 0; i < 600; i++) game.tick(1 / 60, { draw: false });   // ten secon
 game.tick(0);                                                       // and one picture
 ```
 
+A script that opens the page, plays, and only now and then takes a picture can set `window.__look = { unseen: true }` in between: `Pipeline` then draws nothing, which is most of the time a frame takes where there is no graphics card.
+
 ## The first time a thing is seen
 
 A browser makes a shader when it first draws with it, and the picture waits: 10 to 300 ms at the first enemy or the first spark. That is three.js and the browser, not your loop. `await game.warm()` makes them all beforehand. Give it one of each thing that comes later: `await game.warm(new Bunny().mesh, new Boss().mesh)`. Await it before `start()` or behind a fade, for nothing is drawn meanwhile.
@@ -129,6 +150,7 @@ A browser makes a shader when it first draws with it, and the picture waits: 10 
 | | |
 |---|---|
 | `PointerLook` | the mouse turns the camera: `const { yaw, pitch } = look.take(); view.look(yaw, pitch)` |
+| `Sound` | the same as in 2D, with `every` for music that keeps time: [SOUND.md](SOUND.md) |
 | `ChaseCamera` | also `shake(0..1)`, `shove(x, y, z)`, `zoomPunch(degrees)`, `snap()` |
 | `peep: true` on a `ToyMaterial` | walls between the camera and the player are cut away (`atmos.u.aPeep`) |
 | `Relief` | hills and pits under a game whose rules stay flat |

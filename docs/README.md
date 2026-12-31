@@ -15,5 +15,8 @@
 
 ## Guides
 
+- [Sound](SOUND.md) — Sounds made in code, buses, and music that keeps time
+- [Touch](TOUCH-CONTROLS.md) — A stick and buttons in 2D. In 3D it is `TouchPad`: [3D](THREE.md#thumbs)
+- [Particles](PARTICLES.md), [Gamepads](GAMEPAD-CONTROLS.md), [Chance](RNG.md), [Desktop](DESKTOP.md)
 - [Events](EVENTS.md) — Event patterns for games (bonkjs doesn't ship an event system)
 - [Style Guide](STYLE-GUIDE.md) — Visual design system for the Tweaker overlay

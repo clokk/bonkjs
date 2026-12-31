@@ -17,6 +17,7 @@ export { Sun, type SunConfig } from './Sun';
 export { Atmosphere, ToyMaterial, inkMaterial, ATMOS_PARS, type ToyOptions } from './ToyMaterial';
 export { ChaseCamera, type ChaseConfig } from './ChaseCamera';
 export { PointerLook } from './PointerLook';
+export { TouchPad, type TouchPadConfig, type TouchPadButton } from './TouchPad';
 export { Pipeline } from './Pipeline';
 export { Sculpt, Lump, linear, type V3, type LumpOptions, type BakeOptions, type Baked } from './Sculpt';
 export { Rig, Chain, ease, clamp01, playKeys, type BoneSpec, type Solid, type Pose, type Key } from './Rig';

@@ -1,5 +1,7 @@
 # Touch Controls
 
+**In 2D.** For `bonkjs/three` there is `TouchPad`, made of page elements: [THREE.md](THREE.md#thumbs).
+
 bonkjs provides virtual touch controls (joystick + action buttons) that inject directly into the Input system. All existing game logic, multiplayer networking, and axis/button systems work with zero changes.
 
 ## Quick Start

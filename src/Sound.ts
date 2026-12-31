@@ -35,6 +35,7 @@ export interface SoundPlayOptions {
   volume?: number;  // multiplier on the baked volume. Default 1.
   pitch?: number;   // playbackRate multiplier (composes with the def's jitter). Default 1.
   pan?: number;     // stereo position -1 (left) .. 1 (right). Default 0.
+  at?: number;      // the moment it starts, on the audio clock (`sound.now + 0.5`), exact to the sample. Not rate-limited. Default: at once.
 }
 
 export interface SoundConfig {
@@ -150,10 +151,12 @@ export class Sound {
     const buffer = this.buffers.get(name);
     if (!def || !buffer) return;
 
-    const now = performance.now();
-    const last = this.lastPlayed.get(name) ?? -Infinity;
-    if (now - last < (def.minInterval ?? 30)) return;
-    this.lastPlayed.set(name, now);
+    if (opts.at === undefined) { // (what is given a moment of its own was meant: a chord, a drum roll)
+      const now = performance.now();
+      const last = this.lastPlayed.get(name) ?? -Infinity;
+      if (now - last < (def.minInterval ?? 30)) return;
+      this.lastPlayed.set(name, now);
+    }
 
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
@@ -176,7 +179,32 @@ export class Sound {
       node = pan;
     }
     node.connect(this.bus(def.bus ?? 'sfx'));
-    src.start();
+    src.start(Math.max(0, opts.at ?? 0));
+  }
+
+  /** The audio clock, in seconds: what `at` counts on. 0 where there is no sound. */
+  get now(): number { return this.ctx?.currentTime ?? 0; }
+
+  /**
+   * A steady beat for music. A frame comes when it comes, and notes started by frames wobble; `beat` is called a little early instead, with the exact moment
+   * to hand on: `const stop = sound.every(60 / 120 / 4, (i, at) => { if (i % 4 === 0) sound.play('kick', { at }); })`.
+   *
+   * `step` is in seconds, or a function when the tempo changes. `i` counts from 0. It begins once sound is unlocked. Beats it comes too late for (a long
+   * frame, a hidden tab) are left out and still counted, so it stays in time and never catches up in a burst. Returns what stops it.
+   */
+  every(step: number | (() => number), beat: (i: number, at: number) => void): () => void {
+    const ctx = this.ctx; if (!ctx) return () => {};
+    let i = 0, next = -1, over = false;
+    const gap = (): number => Math.max(0.01, (typeof step === 'function' ? step() : step) || 0);
+    const look = (): void => {
+      if (ctx.state !== 'running') return;
+      const now = ctx.currentTime; if (next < 0) next = now + 0.05;
+      while (next < now) { next += gap(); i++; }
+      if (typeof document !== 'undefined' && document.hidden) return;
+      while (!over && next < now + 0.12) { const n = i++, at = next; next += gap(); beat(n, at); }
+    };
+    const id = setInterval(look, 25);
+    return () => { over = true; clearInterval(id); };
   }
 
   /** Master volume 0..1. */

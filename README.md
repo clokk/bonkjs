@@ -92,7 +92,7 @@ game.start();
 | **Input** | Keys, mouse, named buttons, smoothed axes, gamepads. `getPress()` for games with one button: any key, a click or a finger |
 | **Keys** | Typed key names: `Keys.Space` instead of `'Space'` |
 | **Time** | Delta and elapsed time, slow motion, FPS |
-| **Sound** | Small synthesized sounds from a line of numbers, and files if you have them |
+| **Sound** | Small synthesized sounds from a line of numbers, files if you have them, and a beat that keeps time |
 | **Rng** | Chance with a seed: the same game twice |
 | **Tweaker** | Drag your constants while the game runs. Free when hidden |
 | **splash** | The logo up there, if you like it: `await splash()`. [One line, easy to leave out](docs/SPLASH.md) |
@@ -112,6 +112,7 @@ game.start();
 | | |
 |---|---|
 | **Game3D** | Sets up three.js; lowers the resolution by itself on a slow machine, and brings it back |
+| **TouchPad** | A thumb stick and buttons for phones, over the canvas |
 | **Atmosphere, ToyMaterial, Sun** | One light for the whole game: two-tone toys, coloured shade, haze, shadows, comic ink lines |
 | **Sculpt, Rig, Chain** | Characters made in code: clay that blends, bones, key poses, tails that swing |
 | **ChaseCamera, PointerLook** | Behind somebody, or through their eyes |
