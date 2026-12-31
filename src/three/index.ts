@@ -12,6 +12,7 @@ export { Sound, type SfxDef, type SfxWave, type SoundPlayOptions, type SoundConf
 export { GamepadControls, GamepadButtons, isAdoptableGamepad, readStandardGamepad, type StandardGamepadState } from '../GamepadControls';
 export { Tweaker } from '../devtools';
 export { Game3D, type Game3DConfig } from './Game3D';
+export { Sun, type SunConfig } from './Sun';
 export { Atmosphere, ToyMaterial, inkMaterial, ATMOS_PARS, type ToyOptions } from './ToyMaterial';
 export { ChaseCamera, type ChaseConfig } from './ChaseCamera';
 export { PointerLook } from './PointerLook';

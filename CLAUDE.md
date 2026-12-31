@@ -33,6 +33,9 @@ bonkjs/
 Its own entry; no PixiJS in it (`three` is an optional peer, 0.185 or later: `Lod` needs its `meshopt_simplifier`). `Loop.ts` is the clock both sides share: `Game` (Pixi) and `Game3D` (three) extend it.
 
 - `Game3D` canvas, WebGL2 renderer, resize, and a resolution that steps down by itself when frames run long, and comes back up when that bought nothing (`Density`)
+- `Sun` the shadow for an `Atmosphere`'s light, over whoever it follows. `game.warm(...extra)` makes every shader before play
+- `game.tick(dt)` draws in 3D (not in 2D): `{ draw: false }` leaves the picture out
+- [docs/THREE.md](docs/THREE.md) is the guide, with pictures; it ships in the npm package, as all of `docs/` does, for whoever builds a game to read
 - `ToyMaterial` + `Atmosphere` one lighting model for a whole game: two-step light, coloured shadow, gloss, haze, night, and the peephole that cuts away what hides the player. `albedo` takes GLSL. `inkMaterial` is the outline hull
 - `Sculpt` clay: smooth-blended balls, limbs, eggs, boxes, baked to ONE skinned mesh with painted colour and baked occlusion (~0.5 s for 60k triangles)
 - `Rig`, `Chain`, `playKeys` bones that rest untwisted, two-bone reach, things that follow (`solids`: a chain goes round the body it hangs on), key poses
@@ -105,6 +108,7 @@ Games access raw PixiJS objects (Application, Container, Renderer) directly. No 
 ### Input (Input.ts)
 - Named axes and buttons with configurable bindings
 - Raw key/mouse access via KeyboardEvent.code
+- `getPress` / `getPressDown` / `getPressUp`: any key, click or finger, for one-button games
 - Smoothed and raw axis variants
 
 ### Math (vec2.ts)

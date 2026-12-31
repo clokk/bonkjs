@@ -106,6 +106,37 @@ export class Input {
   /** Current mouse position relative to canvas */
   private static _mousePosition: Vector2 = [0, 0];
 
+  // ==================== One Button ====================
+
+  /** What is held of "any key, the mouse, a finger" (see {@link getPress}) */
+  private static pressing: Set<string> = new Set();
+  private static pressDown = false;
+  private static pressUp = false;
+
+  /** Keys that are the browser's or the system's, or only change another key */
+  private static readonly NOT_A_PRESS = /^(Tab|Escape|F\d+|(Shift|Control|Alt|Meta|OS)(Left|Right)|CapsLock|NumLock|ScrollLock|ContextMenu|PrintScreen|Pause|(Audio|Media|Volume|Browser|Launch|Lang).*|)$/;
+
+  private static press(id: string): void {
+    if (!Input.pressing.size) Input.pressDown = true;
+    Input.pressing.add(id);
+  }
+
+  private static unpress(id: string): void {
+    if (Input.pressing.delete(id) && !Input.pressing.size) Input.pressUp = true;
+  }
+
+  private static onPointerDown = (event: PointerEvent): void => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    // a mute button over the game is not the game
+    const on = event.target;
+    if (on instanceof Element && on.closest('button, a, input, select, textarea, label')) return;
+    Input.press(`pointer ${event.pointerId}`);
+  };
+
+  private static onPointerUp = (event: PointerEvent): void => {
+    Input.unpress(`pointer ${event.pointerId}`);
+  };
+
   // ==================== Axis State ====================
 
   /** Smoothed axis values */
@@ -132,10 +163,12 @@ export class Input {
     }
     Input.keysHeld.add(event.code);
     Input.physicalKeysHeld.add(event.code);
+    if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !Input.NOT_A_PRESS.test(event.code)) Input.press(event.code);
   };
 
   private static onKeyUp = (event: KeyboardEvent): void => {
     Input.physicalKeysHeld.delete(event.code);
+    Input.unpress(event.code);
     // Only remove from keysHeld if virtual isn't also holding this key
     if (!Input.virtualKeysHeld.has(event.code)) {
       Input.keysHeld.delete(event.code);
@@ -214,6 +247,9 @@ export class Input {
     this.keysUp.clear();
     this.mouseButtonsDown.clear();
     this.mouseButtonsUp.clear();
+    // a press that is lost this way was let go: whatever it was charging must not hang
+    if (this.pressing.size) { this.pressing.clear(); this.pressUp = true; }
+    this.pressDown = false;
   }
 
   // ==================== Lifecycle ====================
@@ -239,6 +275,9 @@ export class Input {
     window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('mousemove', this.onMouseMove);
     window.addEventListener('contextmenu', this.onContextMenu);
+    window.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
 
     // Focus loss — flush held input so keys don't stick (no keyup while unfocused)
     window.addEventListener('blur', this.onWindowBlur);
@@ -265,6 +304,7 @@ export class Input {
     this.keysUp.clear();
     this.mouseButtonsDown.clear();
     this.mouseButtonsUp.clear();
+    this.pressDown = this.pressUp = false;
 
     // Update smoothed axis values
     this.updateAxes();
@@ -282,6 +322,9 @@ export class Input {
     window.removeEventListener('mouseup', this.onMouseUp);
     window.removeEventListener('mousemove', this.onMouseMove);
     window.removeEventListener('contextmenu', this.onContextMenu);
+    window.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
     window.removeEventListener('blur', this.onWindowBlur);
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -296,6 +339,8 @@ export class Input {
     this.mouseButtonsDown.clear();
     this.mouseButtonsUp.clear();
     this.axisValues.clear();
+    this.pressing.clear();
+    this.pressDown = this.pressUp = false;
 
     this.inputModeListeners.length = 0;
     this._inputMode = 'keyboard';
@@ -431,6 +476,29 @@ export class Input {
     return this.keysUp.has(code);
   }
 
+  // ==================== One Button API ====================
+
+  /**
+   * THE WHOLE GAME ON ONE BUTTON: is anything held? Any key, the left mouse button, a finger anywhere, or a
+   * virtual key (gamepad, touch controls). Not Tab, Escape, Shift and the like, and not a click on a button or
+   * link over the game. Two at once are one press: it ends when the last is let go.
+   *
+   * Losing focus lets go: {@link getPressUp} is true for a frame then, so nothing stays charged.
+   */
+  static getPress(): boolean {
+    return this.pressing.size > 0;
+  }
+
+  /** Did it begin this frame? A tap shorter than a frame is both down and up in the same one. */
+  static getPressDown(): boolean {
+    return this.pressDown;
+  }
+
+  /** Was it let go this frame? */
+  static getPressUp(): boolean {
+    return this.pressUp;
+  }
+
   // ==================== Mouse API ====================
 
   /**
@@ -477,8 +545,10 @@ export class Input {
         Input.keysDown.add(code);
       }
       Input.keysHeld.add(code);
+      if (!Input.NOT_A_PRESS.test(code)) Input.press(`virtual ${code}`);
     } else {
       Input.virtualKeysHeld.delete(code);
+      Input.unpress(`virtual ${code}`);
       // Only remove from keysHeld if physical keyboard isn't also holding this key
       if (!Input.physicalKeysHeld.has(code)) {
         Input.keysHeld.delete(code);
@@ -496,6 +566,7 @@ export class Input {
         Input.keysHeld.delete(code);
         Input.keysUp.add(code);
       }
+      Input.unpress(`virtual ${code}`);
     }
     Input.virtualKeysHeld.clear();
   }

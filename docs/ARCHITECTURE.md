@@ -90,6 +90,7 @@ This costs up to one tick of visual latency. The camera's split mode has the sam
 **`game.tick(dt)`** runs one full loop frame (fixed ticks, steps, `onUpdate`, `onLateUpdate`, input clear) for
 `dt` seconds. `start()` calls it from rAF with dt clamped to `maxDeltaTime`. Call it yourself, without `start()`, to drive
 bonkjs from your own clock (headless tests, replays, a host loop). It doesn't clamp dt and ignores `pause()`.
+In 2D it doesn't draw (Pixi's ticker does). In 3D every tick draws: `game.tick(dt, { draw: false })` leaves the picture out.
 
 #### Frame clamp & errors (v0.6.13+)
 

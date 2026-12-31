@@ -96,8 +96,32 @@ export class Game3D extends Loop {
     if (this.density.frame(Time.unscaledDeltaTime * 1000)) { this.pr = this.density.value; this.resize(); }
   }
 
+  private held = false;
+  /**
+   * Makes every shader the scene can ask for, now. Made in the middle of play, each one holds the picture for a moment the first time
+   * its thing is seen: the first enemy, the first spark. Await it before `start()`, or behind a title or a fade: nothing is drawn meanwhile.
+   * `extra` is what isn't in the scene yet (one of each enemy, say): put in for this only. Hidden things are counted too.
+   * For the plain renderer. A game that draws through a `Pipeline` calls `pipeline.warm()`.
+   */
+  async warm(...extra: THREE.Object3D[]): Promise<void> {
+    if (this.held) return;
+    const { scene, camera, renderer } = this, was: [THREE.Object3D, boolean, boolean][] = [], put = extra.filter((o) => !o.parent);
+    this.held = true;
+    try {
+      if (put.length) scene.add(...put);
+      await renderer.compileAsync(scene, camera).catch(() => { /* then they are made as they are met */ });
+      // a shadow's shader is only ever made by casting it: one picture with everything in it. (Lights stay as they are: their number is part of every shader)
+      scene.traverse((o) => { if ((o as THREE.Light).isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+      renderer.render(scene, camera);
+    } finally {
+      for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; }
+      if (put.length) scene.remove(...put);
+      this.held = false;
+    }
+  }
+
   protected override draw(): void {
-    if (!this.renderer) return;
+    if (!this.renderer || this.held) return;
     if (this.auto) this.adapt();
     this.renderer.info.reset();
     this.render();

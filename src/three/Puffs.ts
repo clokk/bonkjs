@@ -142,6 +142,7 @@ void main() {
 }`,
     });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
+    pipe.fx.add(this.mesh); // (it is drawn with the effects, over the scene: a game that adds it itself does no harm)
   }
   add(p: Puff): void {
     const i = this.next; this.next++; if (this.next >= this.capacity) { this.next = 0; this.wrap = true; }

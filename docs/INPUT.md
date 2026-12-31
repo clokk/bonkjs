@@ -92,6 +92,18 @@ if (Input.getKeyDown('KeyP')) { ... }        // pressed this frame
 if (Input.getKeyUp('Escape')) { ... }        // released this frame
 ```
 
+## One Button
+
+For a game that is played with one button, whatever that is on the device it is played on: any key, the left mouse button, a finger anywhere, a gamepad button.
+
+```typescript
+if (Input.getPressDown()) charge = 0;                  // this frame it began
+if (Input.getPress()) charge += Time.deltaTime;        // held
+if (Input.getPressUp()) fire(charge);                  // let go
+```
+
+Two held at once are one press, which ends when the last is let go. Tab, Escape, Shift, F-keys and shortcuts don't count, nor does a click on a button or link over the game. When the window loses focus the press ends, with `getPressUp()` true for a frame, so nothing stays charged. Read Down and Up in `onUpdate`. For touch, give what holds the canvas `touch-action: none`, or the browser takes a drag for scrolling.
+
 ## Mouse
 
 ```typescript

@@ -113,7 +113,7 @@ const pipe = new Pipeline(game.renderer, game.scene, game.camera, 2);
 game.render = () => pipe.render(Time.deltaTime);
 ```
 
-`npm install three` alongside it (0.185 or later). The 2D entry never loads it.
+`npm install three` alongside it (0.185 or later). The 2D entry never loads it. **[The 3D guide](docs/THREE.md)** has a whole small scene, pictures of the looks to choose from, and what to check when there is no shadow.
 
 ## Camera
 
@@ -142,6 +142,7 @@ import { Input, Keys } from 'bonkjs';
 // Raw keys (KeyboardEvent.code)
 if (Input.getKey(Keys.Space)) jump();
 if (Input.getKeyDown(Keys.Escape)) pause();
+if (Input.getPressDown()) start();   // any key, a click or a finger
 
 // Named buttons (configurable bindings)
 if (Input.getButtonDown('fire')) shoot();

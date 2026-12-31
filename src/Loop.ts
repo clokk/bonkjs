@@ -112,8 +112,12 @@ export class Loop {
   }
 
   /** Advance the game by `dt` seconds of real time: one full frame of the loop — fixed ticks (as many as the
-   *  accumulator allows), manual {@link Game.step}s, `onUpdate`, `onLateUpdate`, then per-frame input clear.
-   *  Rendering is NOT part of this (Pixi's own ticker renders).
+   *  accumulator allows), manual {@link Game.step}s, `onUpdate`, `onLateUpdate`, the picture, then per-frame
+   *  input clear.
+   *
+   *  THE PICTURE: in 2D it is not part of this (Pixi's own ticker draws). In 3D (`Game3D`) it is: every tick
+   *  draws, which is what costs time when a test runs many of them. `{ draw: false }` leaves it out:
+   *  `for (let i = 0; i < 600; i++) game.tick(1 / 60, { draw: false }); game.tick(0);` is ten seconds and one picture.
    *
    *  `start()` calls this from requestAnimationFrame with dt clamped to {@link Game.maxDeltaTime}. Call it
    *  yourself to drive the loop from your own clock — headless tests, replays, a host engine's loop — WITHOUT
@@ -123,16 +127,16 @@ export class Loop {
    *  If a callback throws, the rest of that frame's callbacks are skipped and the error propagates to the
    *  caller, but per-frame input state is still cleared — so a "pressed this frame" flag can't stay latched
    *  across frames while something keeps throwing. */
-  tick(dt: number): void {
+  tick(dt: number, { draw = true }: { draw?: boolean } = {}): void {
     try {
-      this.runFrame(dt);
+      this.runFrame(dt, draw);
     } finally {
       // Clear per-frame input state
       Input.update();
     }
   }
 
-  private runFrame(dt: number): void {
+  private runFrame(dt: number, draw: boolean): void {
     Time.update(dt);
 
     // Fixed timestep loop — accumulate SCALED time (Time.deltaTime = clamped dt × Time.timeScale), so
@@ -160,7 +164,7 @@ export class Loop {
     // Late update
     for (const cb of this.lateUpdateCallbacks) cb();
 
-    this.draw();
+    if (draw) this.draw();
   }
 
   /** Called last in every frame. A renderer that is driven by the loop draws here; Pixi's own ticker does not need it. */
