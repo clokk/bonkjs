@@ -1,5 +1,7 @@
 # bonkjs
 
+![The bonkjs logo: "js" falls on the o's head, and a game opens](docs/img/splash.gif)
+
 A lean game toolkit for the web, in 2D and 3D. [PixiJS](https://pixijs.com) draws the 2D, [three.js](https://threejs.org) draws the 3D, and bonkjs is the plumbing both kinds of game need: the loop, input, camera, sound, chance, and dev tools.
 
 It gives you the 5% every game needs, then gets out of the way. You write game code directly against PixiJS or three. No scene graph of its own, no entity system, no opinions about how your game should work.
@@ -93,6 +95,7 @@ game.start();
 | **Sound** | Small synthesized sounds from a line of numbers, and files if you have them |
 | **Rng** | Chance with a seed: the same game twice |
 | **Tweaker** | Drag your constants while the game runs. Free when hidden |
+| **splash** | The logo up there, if you like it: `await splash()`. [One line, easy to leave out](docs/SPLASH.md) |
 
 **In 2D**
 

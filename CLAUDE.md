@@ -16,6 +16,7 @@ bonkjs/
 │   ├── Camera.ts      # 2D camera with smoothing, shake, deadzone (operates on PixiJS Container)
 │   ├── Input.ts       # Unity-style input (axes, buttons, raw keys, mouse)
 │   ├── Keys.ts        # Typed KeyboardEvent.code constants
+│   ├── splash.ts      # `await splash()`: the logo, for 2D and 3D (its own canvas, no font, no renderer)
 │   ├── vec2.ts        # Functional vector2 math (immutable tuples)
 │   ├── types.ts       # Vector2, Color, input config types
 │   ├── index.ts       # Barrel export

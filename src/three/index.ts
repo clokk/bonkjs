@@ -10,6 +10,7 @@ export { Keys } from '../Keys';
 export { Rng } from '../Rng';
 export { Sound, type SfxDef, type SfxWave, type SoundPlayOptions, type SoundConfig } from '../Sound';
 export { GamepadControls, GamepadButtons, isAdoptableGamepad, readStandardGamepad, type StandardGamepadState } from '../GamepadControls';
+export { splash, type SplashOptions } from '../splash';
 export { Tweaker } from '../devtools';
 export { Game3D, type Game3DConfig } from './Game3D';
 export { Sun, type SunConfig } from './Sun';

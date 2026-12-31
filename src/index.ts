@@ -27,6 +27,7 @@ export { Particles, type Particle, type ParticleBlend, type ParticleShape, type 
 export { Sound, type SfxDef, type SfxWave, type SoundPlayOptions, type SoundConfig } from './Sound';
 
 // Splash — BonkJS crash-in logo animation for page load
+export { splash, type SplashOptions } from './splash';
 export { BonkSplash, type BonkSplashOptions } from './BonkSplash';
 
 // Dev Tools
