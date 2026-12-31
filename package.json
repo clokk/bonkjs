@@ -22,7 +22,8 @@
   },
   "files": [
     "dist",
-    "docs"
+    "docs",
+    "!docs/img/splash.gif"
   ],
   "sideEffects": false,
   "scripts": {
