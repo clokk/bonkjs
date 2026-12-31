@@ -2,9 +2,9 @@
 
 ## What This Is
 
-A PixiJS game toolkit for AI collaboration. TypeScript-first. Provides the core runtime tools (game loop, input, camera, math, devtools) and gets out of the way — Claude picks the architecture per game.
+A game toolkit for AI collaboration: 2D on PixiJS (`bonkjs`), 3D on three.js (`bonkjs/three`). TypeScript-first. Provides the core runtime tools (game loop, input, cameras, sound, math, devtools) and gets out of the way — Claude picks the architecture per game.
 
-**Core thesis:** The game code IS the scene. No JSON intermediary, no scene hierarchy. bonkjs is a PixiJS toolkit, not a renderer-agnostic engine.
+**Core thesis:** The game code IS the scene. No JSON intermediary, no scene hierarchy. bonkjs uses PixiJS and three.js directly; it is not a renderer-agnostic engine, and never wraps the two in one interface.
 
 ## Project Structure
 
@@ -59,7 +59,7 @@ Yaw 0 faces +z everywhere; forward is (sin yaw, cos yaw). three flips normals on
 ### Code Style
 - Prefer composition over inheritance
 - No forced base classes — games structure code however they want
-- PixiJS used directly — no abstraction layer
+- PixiJS and three.js used directly — no abstraction layer
 
 ## How Games Use bonkjs
 

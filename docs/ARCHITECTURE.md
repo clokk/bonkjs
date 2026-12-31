@@ -2,7 +2,7 @@
 
 ## Overview
 
-bonkjs is a lean PixiJS game toolkit. It provides the game loop, input, camera, math, and devtools that every 2D game needs — nothing more.
+bonkjs is a lean game toolkit with two stages: 2D on PixiJS (`bonkjs`) and 3D on three.js (`bonkjs/three`). Both run on the same loop, clock, input, sound and devtools. This page is about what they share and about the 2D side; the 3D side has [its own guide](THREE.md).
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -13,7 +13,7 @@ bonkjs is a lean PixiJS game toolkit. It provides the game loop, input, camera, 
 │  Whatever architecture THIS game needs                   │
 ├─────────────────────────────────────────────────────────┤
 │  Layer 1: bonkjs (game-agnostic toolkit)                 │
-│  Game loop, input, camera, math                          │
+│  Game loop, input, cameras, math, 3D art tools           │
 └─────────────────────────────────────────────────────────┘
 ```
 

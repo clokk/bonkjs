@@ -1,7 +1,7 @@
 {
   "name": "bonkjs",
   "version": "0.7.0",
-  "description": "PixiJS game toolkit — game loop, input, camera, vec2, particles, sound, splash, devtools",
+  "description": "A lean game toolkit for the web: 2D on PixiJS, 3D on three.js. Game loop, input, cameras, sound, art tools and devtools, and nothing in your way",
   "type": "module",
   "main": "./dist/bonkjs.js",
   "module": "./dist/bonkjs.js",
@@ -54,10 +54,18 @@
   "keywords": [
     "game-toolkit",
     "2d",
+    "3d",
     "typescript",
     "pixi",
+    "pixijs",
+    "three",
+    "threejs",
     "game-loop"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/clokk/bonkjs.git"
+  },
   "author": "Connor Leisz",
   "license": "MIT"
 }
